@@ -86,6 +86,9 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
         prefs = new Prefs(this);
 
+        try {
+            ((TextView) findViewById(R.id.tvVer)).setText("Dan - PhonePilot " + BuildInfo.VERSION + "  -  built " + BuildInfo.BUILT);
+        } catch (Throwable ignored) {}
         etBase = findViewById(R.id.etBase);
         etModel = findViewById(R.id.etModel);
         etKey = findViewById(R.id.etKey);
@@ -284,6 +287,7 @@ public class MainActivity extends Activity {
             msg.append("\n\nNo code to type: on the iPhone just open https://dan.kafbuilder.net - it connects by itself for the next 10 minutes (even from the Home Screen icon; it keeps retrying by itself).");
             if (lan && local != null && cloud != null) msg.append("\n\nSame Wi-Fi fallback:\n").append(local);
             msg.append("\n\nKeep PhonePilot open (or playing) on this phone while you use the console.");
+            msg.append("\n\nLatest app to install on a phone: https://dan.kafbuilder.net/app.apk");
             final String shareLink = link;
             new android.app.AlertDialog.Builder(this)
                     .setTitle("Link your iPhone")

@@ -1,7 +1,7 @@
 // PhonePilot private relay - serves the iPhone console and relays commands between the browser
 // and the PhonePilot phone agent. One Durable Object per link token: the token is the only key,
 // nothing is public (the phone pushes its state with X-Pilot-Token; the console needs ?k=<token>).
-import { CONSOLE_HTML, ICON_B64 } from "./assets.js";
+import { CONSOLE_HTML, ICON_B64, APK_B64 } from "./assets.js";
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const json = (obj, status = 200) =>
@@ -110,6 +110,17 @@ export default {
     if (path === "/icon.png" || path === "/apple-touch-icon.png") {
       const bytes = Uint8Array.from(atob(ICON_B64), (c) => c.charCodeAt(0));
       return new Response(bytes, { headers: { "content-type": "image/png", "cache-control": "max-age=86400" } });
+    }
+    if (path === "/app.apk" || path === "/update") {
+      if (!APK_B64) return new Response("no apk built in", { status: 404 });
+      const bytes = Uint8Array.from(atob(APK_B64), (c) => c.charCodeAt(0));
+      return new Response(bytes, {
+        headers: {
+          "content-type": "application/vnd.android.package-archive",
+          "content-disposition": 'attachment; filename="PhonePilot.apk"',
+          "cache-control": "no-store",
+        },
+      });
     }
     if (path === "/health") return json({ ok: true, service: "phonepilot-relay" });
     if (!path.startsWith("/api/")) return new Response("Not found", { status: 404 });
