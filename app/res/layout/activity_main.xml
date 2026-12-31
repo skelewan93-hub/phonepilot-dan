@@ -1,514 +1,689 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0F1115"
+    android:background="#0B0E13"
     android:fillViewport="true">
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="PhonePilot"
-            android:textColor="#FFFFFF"
-            android:textSize="26sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tvVer"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:text="Dan - AI agent for your games and phone"
-            android:textColor="#9CA3AF"
-            android:textSize="13sp" />
-
-        <Button
-            android:id="@+id/btnAccessibility"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="1. Enable Accessibility service" />
-
-        <Button
-            android:id="@+id/btnOverlay"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="2. Allow display over other apps" />
-
-        <Button
-            android:id="@+id/btnSetup"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="Set me up - assistant" />
-        <TextView
-            android:id="@+id/tvPerms"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textColor="#D1D5DB"
-            android:textSize="12sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="TALK TO PHONEPILOT - SPEAK OR TYPE"
-            android:textColor="#7DD3FC"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+        android:padding="14dp">
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
-            <Button
-                android:id="@+id/btnVoice"
+            <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Speak" />
-            <Button
-                android:id="@+id/btnTalk"
-                android:layout_width="0dp"
+                android:text="Dan"
+                android:textColor="#FFFFFF"
+                android:textSize="34sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvVer"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Send" />
-            <Button
-                android:id="@+id/btnCall"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1.3"
-                android:text="Call Dan" />
+                android:gravity="end"
+                android:text="PhonePilot"
+                android:textColor="#7DD3FC"
+                android:textSize="11sp" />
         </LinearLayout>
-        <TextView
-            android:id="@+id/tvCallStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="#FDE68A"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-        <EditText
-            android:id="@+id/etTalk"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Say: play Candy Crush / open Gmail / clean my phone / stop / what are you doing?"
-            android:inputType="text"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#6B7280"
-            android:textSize="13sp" />
-        <TextView
-            android:id="@+id/tvReply"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="#A7F3D0"
-            android:textSize="13sp" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="WHAT SHOULD THE AGENT DO?"
-            android:textColor="#7DD3FC"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <Spinner
-            android:id="@+id/spTask"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" />
-
-        <EditText
-            android:id="@+id/etGoal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:gravity="top"
-            android:inputType="textMultiLine"
-            android:minLines="4"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#6B7280"
-            android:textSize="13sp" />
-
-        <EditText
-            android:id="@+id/etWebUrl"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:hint="Optional web-game link, e.g. poki.com/game (opened in the browser for you)"
-            android:inputType="textUri"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#6B7280"
-            android:textSize="13sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Play game: the agent plays whichever game is on screen (or the browser with your link) and keeps going until you stop it. Phone: does the goal above in any app. Clean: frees space using only caches and junk."
-            android:textColor="#9CA3AF"
-            android:textSize="11sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="WHO YOU ACT FOR - ABOUT ME &amp; STANDING RULES"
-            android:textColor="#7DD3FC"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <EditText
-            android:id="@+id/etOwner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:gravity="top"
-            android:hint="e.g. I'm Alex. Never spend my money, always claim free daily rewards, skip long ads, be polite and brief when replying for me."
-            android:inputType="textMultiLine"
-            android:minLines="3"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#6B7280"
-            android:textSize="13sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="MODE"
-            android:textColor="#7DD3FC"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnCopilot"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Copilot" />
-
-            <Button
-                android:id="@+id/btnAutopilot"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Autopilot" />
-
-            <Button
-                android:id="@+id/btnOff"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Stop" />
-        </LinearLayout>
-
         <TextView
             android:id="@+id/tvStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="2dp"
             android:fontFamily="monospace"
-            android:textColor="#D1D5DB"
+            android:textColor="#CBD5E1"
             android:textSize="12sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="PHONE CARE"
-            android:textColor="#7DD3FC"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tvStorage"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="#E5E7EB"
-            android:textSize="13sp" />
+        <!-- ============ CHAT WITH DAN ============ -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal">
-            <Button
-                android:id="@+id/btnStorageScan"
-                android:layout_width="0dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="12dp">
+            <TextView
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Scan storage" />
-            <Button
-                android:id="@+id/btnCleanNow"
-                android:layout_width="0dp"
+                android:text="TALK WITH DAN"
+                android:textColor="#7DD3FC"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <ScrollView
+                android:id="@+id/chatScroll"
+                android:layout_width="match_parent"
+                android:layout_height="240dp"
+                android:layout_marginTop="8dp"
+                android:background="#0B0E13"
+                android:padding="6dp">
+                <LinearLayout
+                    android:id="@+id/chatBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </ScrollView>
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Clean now" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-            <Button
-                android:id="@+id/btnSecScan"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Security scan" />
-            <Button
-                android:id="@+id/btnVtScan"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="VirusTotal check" />
-        </LinearLayout>
-        <EditText
-            android:id="@+id/etVtKey"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="VirusTotal API key (optional, free at virustotal.com)"
-            android:inputType="text"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#6B7280"
-            android:textSize="13sp" />
-        <TextView
-            android:id="@+id/tvCareReport"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:fontFamily="monospace"
-            android:textColor="#D1D5DB"
-            android:textSize="12sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="AI MODEL (OpenAI-compatible, must accept images)"
-            android:textColor="#7DD3FC"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <Spinner
-            android:id="@+id/spProvider"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" />
-
-        <EditText
-            android:id="@+id/etBase"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Base URL, e.g. https://api.openai.com/v1"
-            android:inputType="textUri"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#6B7280"
-            android:textSize="13sp" />
-
-        <EditText
-            android:id="@+id/etModel"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Model, e.g. gpt-4o-mini or gemini-2.5-flash"
-            android:inputType="text"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#6B7280"
-            android:textSize="13sp" />
-
-        <EditText
-            android:id="@+id/etKey"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="API key (stored on this phone only)"
-            android:inputType="textPassword"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#6B7280"
-            android:textSize="13sp" />
-
-        <EditText
-            android:id="@+id/etEffort"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Reasoning effort for thinking models: low / medium / high (empty = off)"
-            android:inputType="text"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#6B7280"
-            android:textSize="13sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="GUARDRAILS"
-            android:textColor="#7DD3FC"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <EditText
-            android:id="@+id/etGames"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Extra game packages, comma separated (optional)"
-            android:inputType="text"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#6B7280"
-            android:textSize="13sp" />
-
-        <EditText
-            android:id="@+id/etBlocked"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Blocked packages (agent never acts in these)"
-            android:inputType="text"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#6B7280"
-            android:textSize="13sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btnVoice"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_blue"
+                    android:text="Speak"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/btnTalk"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_green"
+                    android:text="Send"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/btnCall"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1.4"
+                    android:background="@drawable/btn_dark"
+                    android:text="Call Dan"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp" />
+            </LinearLayout>
             <EditText
-                android:id="@+id/etMaxSteps"
-                android:layout_width="0dp"
+                android:id="@+id/etTalk"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:hint="Max steps (0 = until stopped)"
-                android:inputType="number"
+                android:layout_marginTop="6dp"
+                android:hint="Message Dan: play Candy Crush / clean my phone / what is on my screen? ..."
+                android:inputType="text"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#6B7280"
+                android:textSize="14sp" />
+            <TextView
+                android:id="@+id/tvCallStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#FDE68A"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/btnQuickPlay"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/chip_bg"
+                    android:clickable="true"
+                    android:gravity="center"
+                    android:paddingTop="9dp"
+                    android:paddingBottom="9dp"
+                    android:text="Play game"
+                    android:textColor="#E5F2FF"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/btnQuickClean"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/chip_bg"
+                    android:clickable="true"
+                    android:gravity="center"
+                    android:paddingTop="9dp"
+                    android:paddingBottom="9dp"
+                    android:text="Clean phone"
+                    android:textColor="#E5F2FF"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/btnQuickScan"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/chip_bg"
+                    android:clickable="true"
+                    android:gravity="center"
+                    android:paddingTop="9dp"
+                    android:paddingBottom="9dp"
+                    android:text="Spyware scan"
+                    android:textColor="#E5F2FF"
+                    android:textSize="12sp" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/btnQuickLink"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/chip_bg"
+                    android:clickable="true"
+                    android:gravity="center"
+                    android:paddingTop="9dp"
+                    android:paddingBottom="9dp"
+                    android:text="Connect iPhone"
+                    android:textColor="#E5F2FF"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/btnQuickSetup"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/chip_bg"
+                    android:clickable="true"
+                    android:gravity="center"
+                    android:paddingTop="9dp"
+                    android:paddingBottom="9dp"
+                    android:text="Set me up"
+                    android:textColor="#E5F2FF"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/btnQuickStop"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/chip_bg"
+                    android:clickable="true"
+                    android:gravity="center"
+                    android:paddingTop="9dp"
+                    android:paddingBottom="9dp"
+                    android:text="Stop"
+                    android:textColor="#FFD3D3"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+        <!-- ============ CONTROL ============ -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="12dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="CONTROL"
+                android:textColor="#7DD3FC"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btnCopilot"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_blue"
+                    android:text="Copilot"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/btnAutopilot"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_green"
+                    android:text="Autopilot"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/btnOff"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_red"
+                    android:text="Stop"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/tvStorage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="#E5E7EB"
+                android:textSize="13sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btnStorageScan"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_dark"
+                    android:text="Scan storage"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+                <Button
+                    android:id="@+id/btnCleanNow"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_dark"
+                    android:text="Clean now"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btnSecScan"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_dark"
+                    android:text="Security scan"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+                <Button
+                    android:id="@+id/btnVtScan"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_dark"
+                    android:text="VirusTotal check"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+            </LinearLayout>
+            <EditText
+                android:id="@+id/etVtKey"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="VirusTotal API key (optional, free at virustotal.com)"
+                android:inputType="text"
                 android:textColor="#FFFFFF"
                 android:textColorHint="#6B7280"
                 android:textSize="13sp" />
-
-            <EditText
-                android:id="@+id/etDelay"
-                android:layout_width="0dp"
+            <TextView
+                android:id="@+id/tvCareReport"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:hint="Pause after action (ms)"
-                android:inputType="number"
+                android:fontFamily="monospace"
+                android:textColor="#D1D5DB"
+                android:textSize="12sp" />
+        </LinearLayout>
+        <!-- ============ WHO DAN ACTS FOR ============ -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="12dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="WHO DAN ACTS FOR - TASK, GOAL &amp; RULES"
+                android:textColor="#7DD3FC"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <Spinner
+                android:id="@+id/spTask"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+            <EditText
+                android:id="@+id/etGoal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="top"
+                android:inputType="textMultiLine"
+                android:minLines="3"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#6B7280"
+                android:textSize="13sp" />
+            <EditText
+                android:id="@+id/etWebUrl"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:hint="Optional web-game link, e.g. poki.com/game"
+                android:inputType="textUri"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#6B7280"
+                android:textSize="13sp" />
+            <EditText
+                android:id="@+id/etOwner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="top"
+                android:hint="About me &amp; standing rules: Never spend my money, always claim free rewards, skip long ads..."
+                android:inputType="textMultiLine"
+                android:minLines="2"
                 android:textColor="#FFFFFF"
                 android:textColorHint="#6B7280"
                 android:textSize="13sp" />
         </LinearLayout>
-
-        <CheckBox
-            android:id="@+id/cbDots"
+        <!-- ============ REMOTE & IPHONE ============ -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Show a dot where the agent taps"
-            android:textColor="#E5E7EB"
-            android:textSize="13sp" />
-
+            android:layout_marginTop="10dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="12dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="IPHONE &amp; REMOTE CONTROL"
+                android:textColor="#7DD3FC"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <Button
+                android:id="@+id/btnLinkIphone"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/btn_blue"
+                android:text="Link my iPhone - automatic"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+            <TextView
+                android:id="@+id/tvCloud"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="monospace"
+                android:textColor="#BFDBFE"
+                android:textSize="11sp" />
+            <CheckBox
+                android:id="@+id/cbCloud"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Cloud relay (dan.kafbuilder.net) - private, works anywhere"
+                android:textColor="#E5E7EB"
+                android:textSize="13sp" />
+            <CheckBox
+                android:id="@+id/cbRemote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Same Wi-Fi console (optional)"
+                android:textColor="#E5E7EB"
+                android:textSize="13sp" />
+            <TextView
+                android:id="@+id/tvRemote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:textColor="#D1D5DB"
+                android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnSetup"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/btn_green"
+                android:text="Set me up - assistant"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+            <TextView
+                android:id="@+id/tvPerms"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="#D1D5DB"
+                android:textSize="12sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btnAccessibility"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_dark"
+                    android:text="Accessibility"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+                <Button
+                    android:id="@+id/btnOverlay"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_dark"
+                    android:text="Overlay permission"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+        <!-- ============ AI MODEL ============ -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="12dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="AI MODEL (DEFAULT: DEEPSEEK deepseek-v4-flash)"
+                android:textColor="#7DD3FC"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <Spinner
+                android:id="@+id/spProvider"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+            <EditText
+                android:id="@+id/etBase"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Base URL, e.g. https://api.deepseek.com"
+                android:inputType="textUri"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#6B7280"
+                android:textSize="13sp" />
+            <EditText
+                android:id="@+id/etModel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Model, e.g. deepseek-v4-flash"
+                android:inputType="text"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#6B7280"
+                android:textSize="13sp" />
+            <EditText
+                android:id="@+id/etKey"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="API key (stored on this phone only)"
+                android:inputType="textPassword"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#6B7280"
+                android:textSize="13sp" />
+            <EditText
+                android:id="@+id/etEffort"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Reasoning effort: low / medium / high"
+                android:inputType="text"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#6B7280"
+                android:textSize="13sp" />
+            <Button
+                android:id="@+id/btnSave"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/btn_blue"
+                android:text="Save settings"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+        </LinearLayout>
+        <!-- ============ GUARDRAILS ============ -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="12dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="GUARDRAILS"
+                android:textColor="#7DD3FC"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <EditText
+                android:id="@+id/etGames"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Extra game packages, comma separated (optional)"
+                android:inputType="text"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#6B7280"
+                android:textSize="13sp" />
+            <EditText
+                android:id="@+id/etBlocked"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Blocked packages (Dan never acts in these)"
+                android:inputType="text"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#6B7280"
+                android:textSize="13sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <EditText
+                    android:id="@+id/etMaxSteps"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="Max steps (0 = until stopped)"
+                    android:inputType="number"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#6B7280"
+                    android:textSize="13sp" />
+                <EditText
+                    android:id="@+id/etDelay"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="Pause after action (ms)"
+                    android:inputType="number"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#6B7280"
+                    android:textSize="13sp" />
+            </LinearLayout>
+            <CheckBox
+                android:id="@+id/cbDots"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Show a dot where Dan taps"
+                android:textColor="#E5E7EB"
+                android:textSize="13sp" />
+        </LinearLayout>
+        <!-- ============ MEMORY ============ -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="12dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="DAN'S MEMORY"
+                android:textColor="#7DD3FC"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvMemory"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="monospace"
+                android:textColor="#D1D5DB"
+                android:textSize="12sp" />
+            <Button
+                android:id="@+id/btnClearMemory"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/btn_dark"
+                android:text="Clear memory"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp" />
+        </LinearLayout>
+        <!-- ============ HISTORY ============ -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="12dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="RECENT ACTIONS"
+                android:textColor="#7DD3FC"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvHistory"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="monospace"
+                android:textColor="#D1D5DB"
+                android:textSize="12sp" />
+        </LinearLayout>
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="MEMORY (WHAT THE AGENT LEARNED ABOUT YOU)"
-            android:textColor="#7DD3FC"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tvMemory"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:fontFamily="monospace"
-            android:textColor="#D1D5DB"
-            android:textSize="12sp" />
-
-        <Button
-            android:id="@+id/btnClearMemory"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Clear memory" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="REMOTE CONTROL FROM YOUR IPHONE / BROWSER (same Wi-Fi)"
-            android:textColor="#7DD3FC"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <Button
-            android:id="@+id/btnLinkIphone"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Link my iPhone - automatic" />
-        <CheckBox
-            android:id="@+id/cbRemote"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Same Wi-Fi console (optional)"
-            android:textColor="#E5E7EB"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/tvRemote"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:textColor="#D1D5DB"
-            android:textSize="12sp" />
-        <CheckBox
-            android:id="@+id/cbCloud"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Cloud relay - private link that works anywhere (dan.kafbuilder.net)"
-            android:textColor="#E5E7EB"
-            android:textSize="13sp" />
-        <TextView
-            android:id="@+id/tvCloud"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:textColor="#D1D5DB"
-            android:textSize="12sp" />
-
-        <Button
-            android:id="@+id/btnSave"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Save settings" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="RECENT ACTIONS"
-            android:textColor="#7DD3FC"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tvHistory"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:fontFamily="monospace"
-            android:textColor="#D1D5DB"
-            android:textSize="12sp" />
-
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="10dp"
+            android:gravity="center"
+            android:text="Dan - your phone &amp; laptop agent"
+            android:textColor="#475569"
+            android:textSize="11sp" />
     </LinearLayout>
 </ScrollView>

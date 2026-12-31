@@ -19,6 +19,7 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.LinearLayout;
 import android.widget.EditText;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -51,7 +52,9 @@ public class MainActivity extends Activity {
     private Prefs prefs;
     private static final int REQ_VOICE = 41;
     private EditText etTalk;
-    private TextView tvReply;
+    private LinearLayout chatBox;
+    private android.widget.ScrollView chatScroll;
+    private String lastChatKey = "";
     private EditText etVtKey;
     private TextView tvCareReport;
     private static final int REQ_MIC = 42;
@@ -98,7 +101,8 @@ public class MainActivity extends Activity {
         etOwner = findViewById(R.id.etOwner);
         tvMemory = findViewById(R.id.tvMemory);
         etTalk = findViewById(R.id.etTalk);
-        tvReply = findViewById(R.id.tvReply);
+        chatBox = findViewById(R.id.chatBox);
+        chatScroll = findViewById(R.id.chatScroll);
         etVtKey = findViewById(R.id.etVtKey);
         tvCareReport = findViewById(R.id.tvCareReport);
         findViewById(R.id.btnStorageScan).setOnClickListener(v -> scanStorage());
@@ -108,6 +112,12 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnTalk).setOnClickListener(v -> sendTalk(text(etTalk)));
         tvCallStatus = findViewById(R.id.tvCallStatus);
         findViewById(R.id.btnCall).setOnClickListener(v -> toggleCall());
+        findViewById(R.id.btnQuickPlay).setOnClickListener(v -> sendTalk("play the game on screen"));
+        findViewById(R.id.btnQuickClean).setOnClickListener(v -> sendTalk("clean my phone"));
+        findViewById(R.id.btnQuickScan).setOnClickListener(v -> sendTalk("scan my phone for viruses"));
+        findViewById(R.id.btnQuickLink).setOnClickListener(v -> sendTalk("connect my iPhone"));
+        findViewById(R.id.btnQuickSetup).setOnClickListener(v -> sendTalk("set yourself up"));
+        findViewById(R.id.btnQuickStop).setOnClickListener(v -> sendTalk("stop"));
         findViewById(R.id.btnVoice).setOnClickListener(v -> startVoice());
         etGames = findViewById(R.id.etGames);
         etBlocked = findViewById(R.id.etBlocked);
@@ -392,6 +402,50 @@ public class MainActivity extends Activity {
         if (text == null || text.trim().isEmpty()) return;
         etTalk.setText("");
         PilotController.get(this).talk(text.trim());
+    }
+    // ---------------------------------------------------------------- Dan chatbox (bubbles)
+    private int dp(float v) { return Math.round(getResources().getDisplayMetrics().density * v); }
+    private android.graphics.drawable.GradientDrawable bubble(int color) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(14));
+        return g;
+    }
+    private void renderChat(java.util.List<String> chat) {
+        if (chatBox == null) return;
+        chatBox.removeAllViews();
+        if (chat.isEmpty()) {
+            TextView h = new TextView(this);
+            h.setText("Dan is here. Type a message, tap Speak, or press Call Dan for a live voice call.");
+            h.setTextColor(0xFFA7F3D0);
+            h.setTextSize(13);
+            h.setPadding(dp(12), dp(9), dp(12), dp(9));
+            h.setBackground(bubble(0xFF143226));
+            chatBox.addView(h);
+        } else {
+            for (int i = 0; i < chat.size(); i++) {
+                String line = chat.get(i);
+                boolean me = line.startsWith("You:");
+                String text = me ? line.substring(4).trim() : (line.startsWith("Dan:") ? line.substring(4).trim() : line);
+                TextView tv = new TextView(this);
+                tv.setText(text);
+                tv.setTextColor(0xFFFFFFFF);
+                tv.setTextSize(14);
+                tv.setTextIsSelectable(true);
+                tv.setPadding(dp(12), dp(9), dp(12), dp(9));
+                tv.setBackground(bubble(me ? 0xFF1D4ED8 : 0xFF14532D));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                lp.gravity = me ? android.view.Gravity.END : android.view.Gravity.START;
+                lp.setMargins(dp(4), dp(3), dp(4), dp(3));
+                lp.leftMargin = me ? dp(40) : dp(4);
+                lp.rightMargin = me ? dp(4) : dp(40);
+                chatBox.addView(tv, lp);
+            }
+        }
+        if (chatScroll != null) {
+            chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+        }
     }
     // ---------------------------------------------------------------- call mode: live voice conversation with Dan
     private void toggleCall() {
@@ -685,15 +739,10 @@ public class MainActivity extends Activity {
                     : "ΓùÅ On the call - listeningΓÇª say anything to Dan");
         }
         java.util.List<String> chat = c.getChat();
-        if (chat.isEmpty()) {
-            tvReply.setText("Dan: (tap Speak or type a message - your chat with Dan appears here)");
-        } else {
-            StringBuilder cb = new StringBuilder();
-            for (int i = Math.max(0, chat.size() - 8); i < chat.size(); i++) {
-                if (cb.length() > 0) cb.append('\n');
-                cb.append(chat.get(i));
-            }
-            tvReply.setText(cb.toString());
+        String chatKey = chat.size() + ":" + (chat.isEmpty() ? "" : chat.get(chat.size() - 1));
+        if (!chatKey.equals(lastChatKey)) {
+            lastChatKey = chatKey;
+            renderChat(chat);
         }
         List<String> hist = c.getHistory();
         if (hist.isEmpty()) {

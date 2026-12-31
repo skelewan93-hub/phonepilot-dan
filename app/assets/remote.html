@@ -200,10 +200,20 @@
       var cl = $('chatLog');
       if (cl) {
         cl.innerHTML = '';
+        cl.style.display = 'flex';
+        cl.style.flexDirection = 'column';
+        cl.style.gap = '4px';
         s.chat.forEach(function (line) {
           var li = document.createElement('li');
-          li.textContent = line;
-          li.style.color = (line.indexOf('You:') === 0) ? '#93c5fd' : '#a7f3d0';
+          var me = line.indexOf('You:') === 0;
+          li.textContent = me ? line.slice(4).trim() : line.replace(/^Dan:\s*/, '');
+          li.style.alignSelf = me ? 'flex-end' : 'flex-start';
+          li.style.background = me ? '#1d4ed8' : '#14532d';
+          li.style.color = '#fff';
+          li.style.padding = '6px 10px';
+          li.style.borderRadius = '13px';
+          li.style.maxWidth = '85%';
+          li.style.borderBottom = 'none';
           cl.appendChild(li);
         });
         cl.scrollTop = cl.scrollHeight;

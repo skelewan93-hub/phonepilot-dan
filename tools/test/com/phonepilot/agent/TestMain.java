@@ -381,6 +381,13 @@ public final class TestMain {
         check(!CommandRouter.isSelfEcho("play candy crush", "Dan is on the line. Go ahead, I am listening."), "real command is not echo");
         check(!CommandRouter.isSelfEcho("stop", "Autopilot is on. I will play until you tell me to stop."), "short command not echo");
         check(!CommandRouter.isSelfEcho("what time is it", "Opening Gmail."), "unrelated not echo");
+        // quick chip "play the game on screen" -> mode switch to autopilot for the game task (nothing to open)
+        c = CommandRouter.route("play the game on screen");
+        checkEq(c.type, CommandRouter.TYPE_MODE, "play game on screen -> mode");
+        checkEq(c.mode, CommandRouter.MODE_AUTOPILOT, "game on screen autopilot");
+        checkEq(c.task, CommandRouter.TASK_GAME, "game on screen task");
+        c = CommandRouter.route("play this game");
+        checkEq(c.type, CommandRouter.TYPE_MODE, "play this game -> mode");
         // Dan can be told to connect / link a device
         c = CommandRouter.route("Dan, connect my iPhone");
         checkEq(c.type, CommandRouter.TYPE_LINK, "connect my iphone -> link");

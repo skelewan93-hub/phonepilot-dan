@@ -110,6 +110,14 @@ public final class CommandRouter {
             boolean explicitMode = rest.contains("autopilot") || rest.contains("copilot");
             boolean copilot = rest.contains("copilot");
             boolean wantsPlay = verb.startsWith("play") || rest.contains(" play") || rest.startsWith("play");
+            if (rest.matches("(?:the |a )?(?:game on screen|this game|the game|game)")) {
+                // "play the game on screen" / "play this game": no app to open - just arm autopilot for the game task
+                c.type = TYPE_MODE;
+                c.mode = MODE_AUTOPILOT;
+                c.task = TASK_GAME;
+                c.text = t;
+                return c;
+            }
             String app = rest;
             boolean stripped;
             do {
@@ -125,6 +133,15 @@ public final class CommandRouter {
                 if (!app.equals(before)) stripped = true;
             } while (stripped);
             app = app.replaceAll("^(?:on|in|with)\\s+.*$", "").trim();
+            // quick chip / voice "play the game on screen": no app to open - just arm autopilot for the game task
+            if (app.equals("game") || app.equals("this game") || app.equals("game on screen") || app.equals("the game on screen")
+                    || app.equals("a game")) {
+                c.type = TYPE_MODE;
+                c.mode = MODE_AUTOPILOT;
+                c.task = TASK_GAME;
+                c.text = t;
+                return c;
+            }
             // "go to settings" / "switch to chrome" -> the rest is the app name, fine. "play" alone is a mode.
             if (app.isEmpty()) {
                 c.type = TYPE_MODE;
