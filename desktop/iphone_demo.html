@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhonePilot on iPhone - demo</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: radial-gradient(1200px 600px at 20% -10%, #1b2536, #0b0e13 60%); color: #e5e7eb;
+         display: flex; flex-wrap: wrap; gap: 28px; justify-content: center; align-items: flex-start; padding: 24px 16px 40px; }
+  h1 { width: 100%; text-align: center; font-size: 22px; margin: 0 0 4px; }
+  .sub { width: 100%; text-align: center; color: #9ca3af; font-size: 13px; margin-bottom: 10px; }
+  /* phone */
+  .phone { position: relative; width: 340px; height: 690px; border-radius: 46px; background: #05070a; padding: 12px;
+           box-shadow: 0 0 0 2px #2c3442, 0 26px 60px rgba(0,0,0,.55); flex: 0 0 auto; }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 36px; overflow: hidden; background: #0e1116; }
+  .notch { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 96px; height: 22px; border-radius: 14px; background: #05070a; z-index: 30; }
+  .status { position: absolute; top: 0; left: 0; right: 0; height: 40px; background: #161b24; display: flex; align-items: center; padding: 0 14px; gap: 4px; z-index: 20; font-size: 12px; color: #9ca3af; }
+  .blk { width: 12px; height: 10px; border-radius: 2px; background: #27ae60; }
+  .status .time { margin-left: auto; color: #cbd5e1; font-weight: 700; }
+  .layer { position: absolute; inset: 40px 0 0 0; display: none; }
+  .layer.on { display: flex; }
+  /* home screen */
+  #home { flex-direction: column; align-items: center; padding-top: 120px; gap: 8px; }
+  .appicon { width: 92px; height: 92px; border-radius: 22px; background: linear-gradient(160deg, #2f80ed, #1e5fc0); display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px rgba(0,0,0,.4); }
+  .appicon i { width: 0; height: 0; border-left: 28px solid #fff; border-top: 17px solid transparent; border-bottom: 17px solid transparent; margin-left: 6px; }
+  .appname { font-size: 13px; color: #e5e7eb; margin-top: 6px; }
+  /* game */
+  #start { flex-direction: column; align-items: center; padding-top: 110px; gap: 14px; }
+  #start h2 { font-size: 26px; margin: 0; }
+  #start p { color: #9ca3af; font-size: 14px; margin: 0; }
+  .greenbtn { margin-top: 110px; width: 170px; height: 46px; border-radius: 12px; background: #27ae60; color: #fff; font-weight: 800; font-size: 17px; display: flex; align-items: center; justify-content: center; }
+  #play { padding: 14px; }
+  #scoreTag { position: absolute; top: 8px; left: 14px; font-weight: 800; color: #7dd3fc; font-size: 15px; }
+  #target { position: absolute; width: 78px; height: 78px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff8a80, #e53935 60%, #b71c1c); transition: left .28s ease, top .28s ease; }
+  #target::after { content: ""; position: absolute; inset: 27px; border-radius: 50%; background: #fff; opacity: .92; }
+  #over { flex-direction: column; align-items: center; padding-top: 130px; gap: 10px; }
+  #over h2 { font-size: 28px; margin: 0; color: #27ae60; }
+  #over .final { font-size: 18px; color: #e5e7eb; }
+  .bluebtn { margin-top: 90px; width: 170px; height: 46px; border-radius: 12px; background: #2f80ed; display: flex; align-items: center; justify-content: center; font-weight: 800; }
+  /* tap ripple */
+  .tap { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid #7dd3fc;
+         background: rgba(125, 211, 252, .22); pointer-events: none; animation: pop .55s ease-out forwards; z-index: 25; }
+  @keyframes pop { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.15); opacity: 0; } }
+  /* console (PWA) */
+  #console { flex-direction: column; padding: 14px; gap: 10px; font-size: 13px; background: #0f1115; }
+  .ccard { background: #181c24; border: 1px solid #2c3442; border-radius: 14px; padding: 10px 12px; }
+  .clabel { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: #7dd3fc; font-weight: 700; margin-bottom: 6px; }
+  .cbtn { display: inline-block; padding: 6px 12px; border-radius: 9px; font-weight: 700; margin-right: 6px; font-size: 12px; }
+  .cbtn.blue { background: #2f80ed; } .cbtn.green { background: #27ae60; } .cbtn.gray { background: #6b7280; }
+  .bubble { margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: #1d2b45; font-size: 13px; }
+  .bubble.me { background: #1b3a2a; }
+  /* side panel */
+  .panel { width: 400px; max-width: 100%; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: #181c24; border: 1px solid #2c3442; border-radius: 14px; padding: 12px 14px; }
+  .label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #7dd3fc; font-weight: 700; margin-bottom: 6px; }
+  #thought { font-size: 15px; min-height: 44px; }
+  #action { font-family: ui-monospace, Menlo, monospace; color: #a7f3d0; margin-top: 6px; }
+  #turn { color: #9ca3af; font-size: 12px; margin-top: 4px; }
+  .controls { display: flex; gap: 8px; }
+  button { flex: 1; padding: 10px; border-radius: 10px; border: 0; font-weight: 700; font-size: 14px; background: #2f80ed; color: #fff; cursor: pointer; }
+  button.ghost { background: #232a36; border: 1px solid #3a4252; }
+  ol { margin: 0; padding-left: 18px; font-size: 13px; color: #cbd5e1; }
+  li { margin-bottom: 6px; }
+  code { background: #0e1116; border: 1px solid #2c3442; border-radius: 6px; padding: 1px 5px; font-size: 12px; }
+  .muted { color: #9ca3af; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>PhonePilot on an iPhone</h1>
+<div class="sub">Replay of a real run: deepseek-v4-flash driving a simulated iPhone (WebDriverAgent API) through the same code that drives a real one</div>
+
+<div class="phone">
+  <div class="screen">
+    <div class="notch"></div>
+    <div class="status" id="status"><span class="time" id="clock">9:41</span></div>
+    <div class="layer" id="console">
+      <div class="ccard"><div class="clabel">PhonePilot remote</div>
+        <div><span class="cbtn blue">Copilot</span><span class="cbtn green">Autopilot</span><span class="cbtn gray">Stop</span></div>
+      </div>
+      <div class="ccard"><div class="clabel">Talk to PhonePilot</div>
+        <div class="bubble me" id="cUser">…</div>
+        <div class="bubble" id="cBot">…</div>
+      </div>
+    </div>
+    <div class="layer" id="home">
+      <div class="appicon"><i></i></div>
+      <div class="appname">Pilot Clicker</div>
+    </div>
+    <div class="layer" id="start">
+      <h2>Pilot Clicker</h2>
+      <p>Tap the red target 10 times</p>
+      <div class="greenbtn">START</div>
+    </div>
+    <div class="layer" id="play">
+      <div id="scoreTag">Score: 0 / 10</div>
+      <div id="target"></div>
+    </div>
+    <div class="layer" id="over">
+      <h2>You win!</h2>
+      <div class="final" id="finalScore">Final score: 10</div>
+      <div class="bluebtn">PLAY AGAIN</div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="card">
+    <div class="label">Agent turn</div>
+    <div id="thought">Press Play to replay the demo.</div>
+    <div id="action"></div>
+    <div id="turn">turn 0 / 13</div>
+  </div>
+  <div class="controls">
+    <button id="playBtn">Play demo</button>
+    <button id="speedBtn" class="ghost">Speed 1x</button>
+    <button id="resetBtn" class="ghost">Reset</button>
+  </div>
+  <div class="card">
+    <div class="label">How this works on a real iPhone</div>
+    <ol>
+      <li>Install WebDriverAgent once on the iPhone with your Apple ID (instructions: <code>desktop/WDA_SETUP.md</code>), developer mode on, plugged into your PC.</li>
+      <li>On the PC: <code>python desktop\pilot.py --backend iphone --mode autopilot --goal "Play the game on my iPhone"</code></li>
+      <li>PhonePilot reads the iPhone screenshot + accessibility tree from the phone, deepseek-v4-flash picks one move, and PhonePilot sends the tap (tap / long press / drag / type / home) back to the phone.</li>
+      <li>It keeps playing until you press <b>F10</b> on the PC (or the game ends and it reports <code>done</code>).</li>
+      <li>No PC nearby? The installable console on the iPhone home screen can talk to the Android-phone agent instead (Speak / talk box).</li>
+    </ol>
+  </div>
+  <div class="card">
+    <div class="label">Transcript</div>
+    <div class="muted" id="log">Desktop/iphone_demo_run.txt — 13 turns, final score 10 / 10.</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var steps = [
+    { screen: 'home', thought: 'The app is on a splash screen; tap the app button to open it.', act: 'tap(500,462)', x: 500, y: 462, label: 'tap the game icon' },
+    { screen: 'start', thought: 'The game screen is showing; the green START button sits at (500,601). Tap it.', act: 'tap(500,601)', x: 500, y: 601, score: 0 },
+    { screen: 'play', thought: 'The red target is on screen at (723,412). Tap it and check the score increments.', act: 'tap(723,412)', x: 723, y: 412, score: 1 },
+    { screen: 'play', thought: 'Score is 1/10; target centre is at (651,325) per the accessibility tree. Tap it.', act: 'tap(651,325)', x: 651, y: 325, score: 2 },
+    { screen: 'play', thought: 'Score is 2/10; tap the red target at its listed centre (569,249).', act: 'tap(569,249)', x: 569, y: 249, score: 3 },
+    { screen: 'play', thought: 'Score is 3/10. The red target is at normalized (618,819) per the accessibility tree. Tap it there.', act: 'tap(618,819)', x: 618, y: 819, score: 4 },
+    { screen: 'play', thought: 'Score is 4/10; tap the red target at its current centre (472,289) to score again.', act: 'tap(472,289)', x: 472, y: 289, score: 5 },
+    { screen: 'play', thought: 'Tap the red target at (818,380) again to advance the score from 5/10.', act: 'tap(818,380)', x: 818, y: 380, score: 6 },
+    { screen: 'play', thought: 'Score is 6/10; tap the red target at its listed centre to score again.', act: 'tap(777,365)', x: 777, y: 365, score: 7 },
+    { screen: 'play', thought: 'Score is 7/10; tap the red target at its current centre (715,545) three more times.', act: 'tap(715,545)', x: 715, y: 545, score: 8 },
+    { screen: 'play', thought: 'Score is 8/10; tap the red target at its listed centre (785,340) to reach 9.', act: 'tap(785,340)', x: 785, y: 340, score: 9 },
+    { screen: 'play', thought: 'Score is 9/10; tap the red target once more to win.', act: 'tap(426,406)', x: 426, y: 406, score: 10 },
+    { screen: 'over', thought: 'The screen shows the You win screen with Final score: 10, which means the mission is complete.', act: 'done("You win! Final score: 10")' }
+  ];
+  var idx = -1, timer = null, speed = 1, running = false;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function showScreen(name) {
+    ['console', 'home', 'start', 'play', 'over'].forEach(function (s) { $(s).classList.toggle('on', s === name); });
+  }
+  function setStatusBlocks(score) {
+    var st = $('status');
+    st.querySelectorAll('.blk').forEach(function (b) { b.remove(); });
+    var clock = $('clock');
+    for (var i = 0; i < Math.max(0, score); i++) {
+      var d = document.createElement('div'); d.className = 'blk'; st.insertBefore(d, clock);
+    }
+  }
+  function tapDot(xPct, yPct) {
+    var layer = document.querySelector('.layer.on');
+    if (!layer) return;
+    var dot = document.createElement('div');
+    dot.className = 'tap';
+    dot.style.left = (xPct / 10) + '%';
+    dot.style.top = (yPct / 10) + '%';
+    layer.appendChild(dot);
+    setTimeout(function () { dot.remove(); }, 600);
+  }
+  function placeTarget(xPct, yPct) {
+    var t = $('target');
+    t.style.left = 'calc(' + (xPct / 10) + '% - 39px)';
+    t.style.top = 'calc(' + (yPct / 10) + '% - 39px)';
+  }
+
+  function renderConsole() {
+    showScreen('console');
+    setStatusBlocks(0);
+    $('cUser').textContent = '';
+    $('cBot').textContent = '';
+    $('thought').textContent = 'You open the PhonePilot icon on your iPhone home screen and tap Speak.';
+    $('action').textContent = '';
+    $('turn').textContent = 'before the run';
+    var seq = [
+      ['cUser', 'You: "play Pilot Clicker"', 350],
+      ['cBot', 'PhonePilot: Autopilot is on. Opening Pilot Clicker and taking over.', 1300],
+      ['mark', '', 2900]
+    ];
+    seq.forEach(function (s) {
+      setTimeout(function () {
+        if (!running) return;
+        if (s[0] === 'mark') { advance(); return; }
+        $(s[0]).textContent = s[1];
+      }, s[2] / speed);
+    });
+  }
+
+  function showStep(i) {
+    var s = steps[i];
+    idx = i;
+    showScreen(s.screen);
+    if (s.screen === 'play') {
+      $('scoreTag').textContent = 'Score: ' + (s.score - 1) + ' / 10';
+      placeTarget(s.x, s.y);
+      setStatusBlocks(s.score - 1);
+    } else if (s.screen === 'start') { setStatusBlocks(0); }
+    $('thought').textContent = 'deepseek-v4-flash: ' + s.thought;
+    $('action').textContent = '→ ' + s.act;
+    $('turn').textContent = 'turn ' + (i + 1) + ' / ' + steps.length;
+    if (s.x !== undefined) {
+      setTimeout(function () { if (running) tapDot(s.x, s.y); }, 120 / speed);
+    }
+    if (s.screen === 'play') {
+      setTimeout(function () {
+        if (!running) return;
+        $('scoreTag').textContent = 'Score: ' + s.score + ' / 10';
+        setStatusBlocks(s.score);
+      }, 420 / speed);
+    }
+    if (s.screen === 'over') { $('finalScore').textContent = 'Final score: 10'; }
+  }
+
+  function advance() {
+    if (idx + 1 >= steps.length) { finish(); return; }
+    showStep(idx + 1);
+    if (idx + 1 === steps.length - 1) {
+      timer = setTimeout(function () { if (running) finish(); }, 1600 / speed);
+    } else {
+      timer = setTimeout(function () { if (running) advance(); }, 1500 / speed);
+    }
+  }
+
+  function finish() {
+    running = false;
+    $('log').textContent = 'Done: "You win! Final score: 10" — the agent stopped itself after the game ended (you can also press F10 at any time).';
+    $('playBtn').textContent = 'Play again';
+  }
+
+  function start() {
+    reset();
+    running = true;
+    $('playBtn').textContent = 'Pause';
+    renderConsole();
+  }
+  function reset() {
+    running = false;
+    if (timer) { clearTimeout(timer); timer = null; }
+    idx = -1;
+    showScreen('home'); setStatusBlocks(0);
+    $('thought').textContent = 'Press Play to replay the demo.';
+    $('action').textContent = '';
+    $('turn').textContent = 'turn 0 / ' + steps.length;
+    $('playBtn').textContent = 'Play demo';
+    $('log').textContent = 'desktop/iphone_demo_run.txt — 13 turns, final score 10 / 10.';
+  }
+
+  $('playBtn').onclick = function () {
+    if (running) { running = false; if (timer) clearTimeout(timer); $('playBtn').textContent = 'Resume'; return; }
+    if (idx === -1) start();
+    else { running = true; $('playBtn').textContent = 'Pause'; advance(); }
+  };
+  $('speedBtn').onclick = function () {
+    speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1;
+    $('speedBtn').textContent = 'Speed ' + speed + 'x';
+  };
+  $('resetBtn').onclick = reset;
+  reset();
+})();
+</script>
+</body>
+</html>

@@ -121,6 +121,11 @@ no touch injection, overlays not allowed over other apps). So there are two diff
    PhonePilot reads the iPhone screenshot + the app's accessibility tree (`CLICKABLE ELEMENTS ... centre (x,y)`),
    deepseek-v4-flash decides, and PhonePilot taps/long-presses/drags/types/home on the iPhone. Step-by-step setup
    (Mac + Xcode, or Windows with `tidevice`/`pymobiledevice3` + a signed runner): **`desktop/WDA_SETUP.md`**.
+**iPhone demo without a phone:** `desktop/iphone_sim.py` is a simulated iPhone that speaks the same
+WebDriverAgent API (real PNG screenshots, real accessibility-tree XML, tap handling for a small portrait game).
+`python desktop\iphone_sim.py --port 8101` then `python desktop\pilot.py --backend iphone --iphone-url http://127.0.0.1:8101 --mode autopilot --goal "Play Pilot Clicker on my iPhone"` runs the real agent
+loop against it. The recorded run (`desktop/iphone_demo_run.txt`, 13 turns, final score 10/10 with deepseek-v4-flash)
+is replayed visually in **`desktop/iphone_demo.html`** - open it in any browser (or on the phone) and press Play.
 2. **iPhone remote console** (no PC needed for this part) - install the web console on the iPhone home screen to
    control the Android-phone agent: enable **Remote control** in the Android app, open
    `http://<phone-ip>:8765/?k=<token>` on the iPhone, Share -> **Add to Home Screen** (PNG icon, full-screen).## Build & test
