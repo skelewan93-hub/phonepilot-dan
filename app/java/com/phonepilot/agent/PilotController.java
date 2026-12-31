@@ -69,6 +69,7 @@ public final class PilotController implements OverlayManager.Callbacks {
     private final java.util.List<String> chat = new java.util.ArrayList<>();
     private TextToSpeech tts;
     private boolean ttsReady = false;
+    private volatile boolean speaking = false;
 
     private RemoteServer remoteServer;
     private int remotePort = 0;
@@ -89,6 +90,13 @@ public final class PilotController implements OverlayManager.Callbacks {
                 ttsReady = status == TextToSpeech.SUCCESS;
                 if (ttsReady) {
                     try { tts.setLanguage(java.util.Locale.US); } catch (Throwable ignored) {}
+                    try {
+                        tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                            @Override public void onStart(String id) { speaking = true; }
+                            @Override public void onDone(String id) { speaking = false; }
+                            @Override public void onError(String id) { speaking = false; }
+                        });
+                    } catch (Throwable ignored) {}
                 }
             });
         } catch (Throwable ignored) {}
@@ -155,6 +163,13 @@ public final class PilotController implements OverlayManager.Callbacks {
     private void speak(String text) {
         if (!ttsReady || tts == null) return;
         try { tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pilot-" + replySeq); } catch (Throwable ignored) {}
+    }
+    /** True while Dan is talking out loud (call mode uses this to show "Speaking..." and to allow barge-in). */
+    public boolean isSpeaking() { return speaking; }
+    /** Stops Dan talking immediately (the owner interrupted him in call mode). */
+    public void stopSpeaking() {
+        try { if (tts != null) tts.stop(); } catch (Throwable ignored) {}
+        speaking = false;
     }
     /** Handles something the owner said or typed: "play Candy Crush", "open Gmail", "clean my phone", "stop", or small talk. */
     public void talk(String text) {
@@ -233,6 +248,15 @@ public final class PilotController implements OverlayManager.Callbacks {
             }
             default: {
                 String low = c.text.toLowerCase(java.util.Locale.ROOT);
+                if (low.contains("call dan") || low.contains("phone call") || low.contains("let's talk") || low.contains("lets talk")
+                        || low.contains("talk to me") || low.contains("voice call")) {
+                    reply("Calling: opening the live call so we can talk.");
+                    Intent ci = new Intent(app, MainActivity.class);
+                    ci.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    ci.putExtra("call", true);
+                    app.startActivity(ci);
+                    return;
+                }
                 if (low.contains("set up") || low.contains("setup") || low.contains("set yourself") || low.contains("permission")
                         || low.contains("what do you need") || low.contains("fix yourself") || low.contains("configure yourself")
                         || low.contains("not working") || low.contains("help me start")) {

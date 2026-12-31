@@ -174,6 +174,19 @@ public final class CommandRouter {
         return c;
     }
 
+    /** True when the microphone picked up Dan's own voice (echo of the last spoken reply) - ignore it. */
+    public static boolean isSelfEcho(String heard, String spoken) {
+        if (heard == null || spoken == null) return false;
+        String h = heard.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
+        String s = spoken.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
+        if (h.length() < 4 || s.isEmpty()) return false;
+        if (s.equals(h)) return true;
+        if (h.length() >= 8 && s.contains(h)) return true;   // short words like "stop" must not be mistaken for echo
+        String[] words = h.split(" ");
+        int hits = 0;
+        for (String w : words) if (w.length() > 2 && s.contains(w)) hits++;
+        return words.length >= 3 && hits >= words.length - 1;
+    }
     /** What the chat brain answered: `say` is spoken/shown, `goal` (optional) is a phone task to run now. */
     public static final class ChatReply {
         public String say = "";

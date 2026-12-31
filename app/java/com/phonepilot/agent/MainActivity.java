@@ -1,6 +1,10 @@
 package com.phonepilot.agent;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.speech.RecognitionListener;
+import android.speech.SpeechRecognizer;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -50,6 +54,11 @@ public class MainActivity extends Activity {
     private TextView tvReply;
     private EditText etVtKey;
     private TextView tvCareReport;
+    private static final int REQ_MIC = 42;
+    private SpeechRecognizer sr;
+    private boolean callActive = false;
+    private Intent srIntent;
+    private TextView tvCallStatus;
     private EditText etBase, etModel, etKey, etEffort, etGoal, etWebUrl, etOwner, etGames, etBlocked, etMaxSteps, etDelay;
     private CheckBox cbDots, cbRemote, cbCloud;
     private TextView tvPerms, tvStatus, tvHistory, tvStorage, tvRemote, tvMemory, tvCloud;
@@ -94,6 +103,8 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnSecScan).setOnClickListener(v -> securityScan());
         findViewById(R.id.btnVtScan).setOnClickListener(v -> vtCheck());
         findViewById(R.id.btnTalk).setOnClickListener(v -> sendTalk(text(etTalk)));
+        tvCallStatus = findViewById(R.id.tvCallStatus);
+        findViewById(R.id.btnCall).setOnClickListener(v -> toggleCall());
         findViewById(R.id.btnVoice).setOnClickListener(v -> startVoice());
         etGames = findViewById(R.id.etGames);
         etBlocked = findViewById(R.id.etBlocked);
@@ -378,6 +389,106 @@ public class MainActivity extends Activity {
         etTalk.setText("");
         PilotController.get(this).talk(text.trim());
     }
+    // ---------------------------------------------------------------- call mode: live voice conversation with Dan
+    private void toggleCall() {
+        if (callActive) endCall(); else startCall();
+    }
+    private void startCall() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+            return;
+        }
+        if (callActive) return;
+        callActive = true;
+        ((Button) findViewById(R.id.btnCall)).setText("Hang up");
+        tvCallStatus.setText("Connecting to DanΓÇª");
+        PilotController.get(this).say("Dan is on the line. Go ahead, I am listening.");
+        startRecognizer();
+    }
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_MIC) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) startCall();
+            else Toast.makeText(this, "Microphone permission is needed to talk with Dan", Toast.LENGTH_LONG).show();
+        }
+    }
+    private void startRecognizer() {
+        try {
+            if (sr == null) {
+                sr = SpeechRecognizer.createSpeechRecognizer(this);
+                sr.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle params) { if (callActive) tvCallStatus.setText("ListeningΓÇª"); }
+                    @Override public void onBeginningOfSpeech() { }
+                    @Override public void onRmsChanged(float rmsdB) { }
+                    @Override public void onBufferReceived(byte[] buffer) { }
+                    @Override public void onEndOfSpeech() { }
+                    @Override public void onError(int error) {
+                        if (!callActive) return;
+                        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            tvCallStatus.setText("Microphone permission missing");
+                            endCall();
+                            return;
+                        }
+                        // silence, no match, busyΓÇª: just listen again - no restriction, like keeping the phone at your ear
+                        h.postDelayed(() -> { if (callActive) restartListening(); },
+                                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 700 : 250);
+                    }
+                    @Override public void onResults(Bundle results) {
+                        if (!callActive) return;
+                        java.util.ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        String text = (list != null && !list.isEmpty()) ? list.get(0) : "";
+                        handleCallUtterance(text);
+                        h.postDelayed(() -> { if (callActive) restartListening(); }, 350);
+                    }
+                    @Override public void onPartialResults(Bundle partialResults) {
+                        if (!callActive) return;
+                        java.util.ArrayList<String> list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (list == null || list.isEmpty()) return;
+                        String part = list.get(0);
+                        if (part == null || part.trim().length() < 2) return;
+                        PilotController c = PilotController.get(MainActivity.this);
+                        if (c.isSpeaking() && !CommandRouter.isSelfEcho(part, c.getLastReply())) {
+                            c.stopSpeaking();   // barge-in: the owner started talking, Dan stops talking
+                        }
+                    }
+                    @Override public void onEvent(int eventType, Bundle params) { }
+                });
+            }
+            if (srIntent == null) {
+                srIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                srIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                srIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault().toLanguageTag());
+                srIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                srIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            }
+            sr.startListening(srIntent);
+        } catch (Exception e) {
+            tvCallStatus.setText("Speech recogniser unavailable: " + e.getMessage());
+        }
+    }
+    private void restartListening() {
+        if (!callActive || sr == null) return;
+        try { sr.cancel(); } catch (Throwable ignored) {}
+        try { sr.startListening(srIntent); } catch (Throwable ignored) {}
+    }
+    private void handleCallUtterance(String text) {
+        String t = text == null ? "" : text.trim();
+        if (t.isEmpty()) return;
+        PilotController c = PilotController.get(this);
+        if (CommandRouter.isSelfEcho(t, c.getLastReply())) return;   // ignore Dan's own voice
+        etTalk.setText(t);
+        c.talk(t);
+    }
+    private void endCall() {
+        callActive = false;
+        try { if (sr != null) { sr.destroy(); sr = null; } } catch (Throwable ignored) {}
+        PilotController.get(this).stopSpeaking();
+        Button b = findViewById(R.id.btnCall);
+        if (b != null) b.setText("Call Dan");
+        if (tvCallStatus != null) tvCallStatus.setText("");
+        h.post(refresh);
+    }
     private void startVoice() {
         try {
             Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
@@ -495,6 +606,10 @@ public class MainActivity extends Activity {
             intent.removeExtra("voice");
             h.postDelayed(this::startVoice, 250);
         }
+        if (intent != null && intent.getBooleanExtra("call", false)) {
+            intent.removeExtra("call");
+            h.postDelayed(this::startCall, 400);
+        }
         if (intent != null && intent.getBooleanExtra("link", false)) {
             intent.removeExtra("link");
             h.postDelayed(this::linkIphone, 350);
@@ -512,7 +627,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (callActive) endCall();     // live call runs while this screen is open
         h.removeCallbacks(refresh);
+    }
+    @Override
+    protected void onDestroy() {
+        if (callActive) endCall();
+        super.onDestroy();
     }
 
     private void refreshUi() {
@@ -556,6 +677,10 @@ public class MainActivity extends Activity {
 
         String mem = prefs.memory().trim();
         tvMemory.setText(mem.isEmpty() ? "(empty - the agent will learn as it works)" : mem);
+        if (callActive && tvCallStatus != null) {
+            tvCallStatus.setText(c.isSpeaking() ? "Dan is speakingΓÇª (just talk to interrupt him)"
+                    : "ΓùÅ On the call - listeningΓÇª say anything to Dan");
+        }
         java.util.List<String> chat = c.getChat();
         if (chat.isEmpty()) {
             tvReply.setText("Dan: (tap Speak or type a message - your chat with Dan appears here)");

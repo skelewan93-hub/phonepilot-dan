@@ -375,6 +375,12 @@ public final class TestMain {
         checkEq(c.mode, CommandRouter.MODE_COPILOT, "trading copilot");
         c = CommandRouter.route("invest 500 in apple");
         checkEq(c.task, CommandRouter.TASK_TRADE, "invest -> trade task");
+        // call mode echo filter: Dan's own voice must not trigger him
+        check(CommandRouter.isSelfEcho("Dan is on the line go ahead I am listening", "Dan is on the line. Go ahead, I am listening."), "exact echo detected");
+        check(CommandRouter.isSelfEcho("autopilot is on", "Autopilot is on. I will play until you tell me to stop."), "echo substring detected");
+        check(!CommandRouter.isSelfEcho("play candy crush", "Dan is on the line. Go ahead, I am listening."), "real command is not echo");
+        check(!CommandRouter.isSelfEcho("stop", "Autopilot is on. I will play until you tell me to stop."), "short command not echo");
+        check(!CommandRouter.isSelfEcho("what time is it", "Opening Gmail."), "unrelated not echo");
         // Dan can be told to connect / link a device
         c = CommandRouter.route("Dan, connect my iPhone");
         checkEq(c.type, CommandRouter.TYPE_LINK, "connect my iphone -> link");
