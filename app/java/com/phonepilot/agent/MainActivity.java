@@ -153,7 +153,7 @@ public class MainActivity extends Activity {
         cbCloud.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (!cloudReady) return;
             PilotController c = PilotController.get(this);
-            if (isChecked) c.startCloud(); else c.stopCloud();
+            if (isChecked) { c.startCloud(); c.openPairingWindow(); } else c.stopCloud();
             h.postDelayed(this::refreshUi, 300);
         });
         cbRemote.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -253,6 +253,7 @@ public class MainActivity extends Activity {
         save();
         final PilotController c = PilotController.get(this);
         c.startCloud();
+        c.openPairingWindow();
         boolean lan = c.startRemote();
         h.postDelayed(() -> {
             String cloud = c.cloudLink();
@@ -269,6 +270,7 @@ public class MainActivity extends Activity {
             StringBuilder msg = new StringBuilder();
             msg.append("Open this link on your iPhone and tap Share > Add to Home Screen:\n\n").append(link);
             msg.append("\n\nIt is linked automatically - the code is inside the link. The link is copied to the clipboard.");
+            msg.append("\n\nNo code to type: on the iPhone you can also just open https://pilot.kafbuilder.net and press \"Link this device\" - accepted for the next 3 minutes.");
             if (lan && local != null && cloud != null) msg.append("\n\nSame Wi-Fi fallback:\n").append(local);
             msg.append("\n\nKeep PhonePilot open (or playing) on this phone while you use the console.");
             final String shareLink = link;

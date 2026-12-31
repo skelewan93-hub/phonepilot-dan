@@ -48,12 +48,10 @@
 <div class="sub"><span id="dot" class="dot"></span><span id="link">connecting…</span></div>
 
 <div id="linkCard" class="card hide" style="border-color:#b45309;background:#2a1d0e">
-  <div class="label" style="color:#fbbf24">Link this console to the phone</div>
-  <div class="status" style="font-size:13px">Type the 6-digit code shown in the PhonePilot app under "Remote control" (or open the link it prints).</div>
+  <div class="label" style="color:#fbbf24">Link this device</div>
+  <div class="status" style="font-size:13px">Press the button - no code needed. In the PhonePilot app on your phone tap <b>Link my iPhone - automatic</b> first (it accepts a new device for 3 minutes), then press here.</div>
   <div class="row">
-    <input id="linkCode" inputmode="numeric" maxlength="8" placeholder="6-digit code"
-           style="flex:1;background:#0f131a;color:#fff;border:1px solid #2c3442;border-radius:10px;padding:11px;font-size:17px;text-align:center;letter-spacing:2px">
-    <button id="linkBtn" class="blue" style="flex:1">Link</button>
+    <button id="linkBtn" class="green" style="flex:1">Link this device</button>
   </div>
   <div id="linkErr" class="meta"></div>
 </div>
@@ -190,24 +188,39 @@
   }
 
   function pollOnce() { api('/api/state').then(render).catch(function () {}); }
+  var pairing = null, pairTimer = null;
   function showLinkCard(msg) {
     $('linkCard').classList.remove('hide');
     $('linkErr').textContent = msg || '';
   }
   $('linkBtn').onclick = function () {
-    var code = ($('linkCode').value || '').replace(/[^0-9a-zA-Z]/g, '');
-    if (code.length < 4) { $('linkErr').textContent = 'Enter the code shown in the PhonePilot app.'; return; }
-    token = code;
-    localStorage.setItem('pilot_k', token);
-    api('/api/state').then(function (s) {
-      if (s && s.mode !== undefined) { $('linkCard').classList.add('hide'); render(s); }
-      else $('linkErr').textContent = 'That code was not accepted - check the app.';
-    }).catch(function () { $('linkErr').textContent = 'Phone not reachable - same Wi-Fi?'; });
+    if (pairing) return;
+    $('linkErr').textContent = 'Asking your phoneΓÇª';
+    api('/api/pair/request', {method: 'POST', body: '{}'}).then(function (r) {
+      if (!r || !r.pid) { $('linkErr').textContent = 'The relay did not answer. Try again.'; return; }
+      pairing = r.pid;
+      var tries = 0;
+      $('linkErr').textContent = 'Waiting for your phone to acceptΓÇª (in PhonePilot on the phone tap "Link my iPhone - automatic")';
+      pairTimer = setInterval(function () {
+        tries++;
+        api('/api/pair/status?pid=' + pairing).then(function (s) {
+          if (s && s.status === 'linked' && s.token) {
+            clearInterval(pairTimer); pairing = null;
+            token = s.token; localStorage.setItem('pilot_k', token);
+            $('linkCard').classList.add('hide');
+            pollOnce();
+          } else if (tries > 40 || (s && (s.status === 'denied' || s.status === 'expired'))) {
+            clearInterval(pairTimer); pairing = null;
+            $('linkErr').textContent = 'Not accepted yet. Tap "Link my iPhone - automatic" in the PhonePilot app, then press the button again.';
+          }
+        }).catch(function () {});
+      }, 1500);
+    }).catch(function () { $('linkErr').textContent = 'Relay not reachable.'; });
   };
   function poll() {
     api('/api/state').then(function (s) {
       if (s && s.mode !== undefined) { $('linkCard').classList.add('hide'); render(s); }
-      else { $('link').textContent = 'not linked'; showLinkCard(token ? 'Code rejected - enter the current code from the app.' : ''); }
+      else { $('link').textContent = 'not linked'; showLinkCard(token ? 'This device was unlinked - press Link this device again.' : ''); }
     }).catch(function () { $('dot').className = 'dot'; $('link').textContent = 'phone not reachable'; })
       .then(function () { setTimeout(poll, 1500); });
   }

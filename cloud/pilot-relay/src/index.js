@@ -53,6 +53,52 @@ export class Relay {
   }
 }
 
+// One-click pairing: the console asks for a pair id (no token needed), the phone (authenticated by its own
+// link code) approves it while its pairing window is open, and only then does the console learn the token.
+export class PairHub {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+  }
+  async fetch(req) {
+    const url = new URL(req.url);
+    const p = url.pathname;
+    const store = this.state.storage;
+    const TTL = 180000;
+    if (p === "/new" && req.method === "POST") {
+      const pid = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+      await store.put("pair:" + pid, { ts: Date.now(), status: "pending" });
+      return json({ pid });
+    }
+    if (p === "/status") {
+      const pid = url.searchParams.get("pid") || "";
+      const rec = await store.get("pair:" + pid);
+      if (!rec) return json({ status: "expired" });
+      if (rec.status === "pending" && Date.now() - rec.ts > TTL) return json({ status: "expired" });
+      if (rec.status === "linked") return json({ status: "linked", token: rec.token });
+      return json({ status: rec.status });
+    }
+    if (p === "/pending") {
+      const all = await store.list({ prefix: "pair:" });
+      const pids = [];
+      for (const [k, rec] of all) {
+        if (rec && rec.status === "pending" && Date.now() - rec.ts <= TTL) pids.push(k.slice(5));
+      }
+      return json({ pids });
+    }
+    if (p === "/decide" && req.method === "POST") {
+      const body = await req.json().catch(() => null);
+      if (!body || !body.pid) return json({ ok: false, error: "bad request" }, 400);
+      const key = "pair:" + body.pid;
+      const rec = await store.get(key);
+      if (!rec || Date.now() - rec.ts > TTL) return json({ ok: false, error: "expired" });
+      if (body.allow) await store.put(key, { ts: Date.now(), status: "linked", token: String(body.token || "") });
+      else await store.put(key, { ts: Date.now(), status: "denied" });
+      return json({ ok: true });
+    }
+    return json({ error: "not found" }, 404);
+  }
+}
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -68,8 +114,31 @@ export default {
     if (path === "/health") return json({ ok: true, service: "phonepilot-relay" });
     if (!path.startsWith("/api/")) return new Response("Not found", { status: 404 });
 
+    // one-click pairing endpoints: the console has no token yet
+    if (path === "/api/pair/request" && request.method === "POST") {
+      return env.PAIR.get(env.PAIR.idFromName("global")).fetch("https://pair/new", { method: "POST", body: "{}" });
+    }
+    if (path === "/api/pair/status" && request.method === "GET") {
+      const pid = url.searchParams.get("pid") || "";
+      if (!/^[a-f0-9]{8,32}$/.test(pid)) return json({ status: "expired" });
+      return env.PAIR.get(env.PAIR.idFromName("global")).fetch("https://pair/status?pid=" + pid);
+    }
     const token = url.searchParams.get("k") || request.headers.get("X-Pilot-Token") || "";
     if (!TOKEN_RE.test(token)) return json({ error: "link code required" }, 403);
+    if (path === "/api/pair/pending" && request.method === "GET") {
+      const r = await env.PAIR.get(env.PAIR.idFromName("global")).fetch("https://pair/pending");
+      const data = await r.json();
+      // only the phone that owns a token may ask; pids alone are useless without its approval
+      return json({ pids: data.pids || [] });
+    }
+    if (path === "/api/pair/decide" && request.method === "POST") {
+      const body = await request.json().catch(() => null);
+      if (!body || !body.pid) return json({ ok: false }, 400);
+      const decision = { pid: body.pid, allow: !!body.allow, token: token };
+      return env.PAIR.get(env.PAIR.idFromName("global")).fetch("https://pair/decide", {
+        method: "POST", body: JSON.stringify(decision), headers: { "content-type": "application/json" },
+      });
+    }
 
     const stub = env.RELAY.get(env.RELAY.idFromName(token));
 

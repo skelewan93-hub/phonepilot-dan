@@ -73,6 +73,7 @@ public final class PilotController implements OverlayManager.Callbacks {
     private int remotePort = 0;
     private String remoteError = "";
     private boolean cloudRunning = false;
+    private long pairAutoUntil = 0;   // one-click pairing is accepted until this time (3 min after the link button)
     private final Runnable cloudRunnable = this::cloudTick;
 
     private PilotController(Context ctx) {
@@ -697,6 +698,10 @@ public final class PilotController implements OverlayManager.Callbacks {
         if (!cloudRunning) return null;
         return prefs.cloudUrl() + "/?k=" + prefs.cloudToken();
     }
+    /** Opens a 3-minute window in which a console pressing "Link this device" is accepted without any code. */
+    public void openPairingWindow() {
+        pairAutoUntil = System.currentTimeMillis() + 180000L;
+    }
     public void startCloud() {
         prefs.setCloudEnabled(true);
         cloudRunning = true;
@@ -746,10 +751,64 @@ public final class PilotController implements OverlayManager.Callbacks {
             h.post(() -> {
                 if (r != null) runCloudCommands(r);
                 if (cloudRunning) {
+                    checkPairRequests();
                     h.removeCallbacks(cloudRunnable);
                     h.postDelayed(cloudRunnable, 1500);
                 }
             });
+        });
+    }
+    /** While the pairing window is open, accept any console that pressed "Link this device". */
+    private void checkPairRequests() {
+        if (!cloudRunning || System.currentTimeMillis() > pairAutoUntil) return;
+        final String base = prefs.cloudUrl();
+        final String token = prefs.cloudToken();
+        io.execute(() -> {
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(base + "/api/pair/pending").openConnection();
+                c.setRequestMethod("GET");
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(12000);
+                c.setRequestProperty("X-Pilot-Token", token);
+                c.setRequestProperty("User-Agent", "PhonePilotAgent/1.0");
+                int code = c.getResponseCode();
+                String body = "";
+                if (code == 200) {
+                    java.io.InputStream is = c.getInputStream();
+                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[2048];
+                    int n;
+                    while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+                    is.close();
+                    body = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                }
+                c.disconnect();
+                if (code != 200) return;
+                Object o = MiniJson.parse(body);
+                if (!(o instanceof Map)) return;
+                Object pids = ((Map<?, ?>) o).get("pids");
+                if (!(pids instanceof java.util.List)) return;
+                for (Object pid : (java.util.List<?>) pids) {
+                    String decision = "{\"pid\":\"" + String.valueOf(pid) + "\",\"allow\":true}";
+                    java.net.HttpURLConnection d = (java.net.HttpURLConnection) new java.net.URL(base + "/api/pair/decide").openConnection();
+                    d.setRequestMethod("POST");
+                    d.setDoOutput(true);
+                    d.setConnectTimeout(8000);
+                    d.setReadTimeout(12000);
+                    d.setRequestProperty("Content-Type", "application/json");
+                    d.setRequestProperty("X-Pilot-Token", token);
+                    d.setRequestProperty("User-Agent", "PhonePilotAgent/1.0");
+                    byte[] bb = decision.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    d.setFixedLengthStreamingMode(bb.length);
+                    try (java.io.OutputStream os = d.getOutputStream()) { os.write(bb); }
+                    int dc = d.getResponseCode();
+                    d.disconnect();
+                    if (dc == 200) {
+                        pairAutoUntil = 0;   // one console per window
+                        h.post(() -> reply("Linked: the new device is connected and can control me now."));
+                    }
+                }
+            } catch (Throwable ignored) {}
         });
     }
     private void runCloudCommands(String json) {
