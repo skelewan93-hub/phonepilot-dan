@@ -6,7 +6,8 @@ workers_dev = false
 
 # Private subdomain: the console + relay live here; everything under /api requires the link code.
 routes = [
-  { pattern = "pilot.kafbuilder.net", custom_domain = true }
+  { pattern = "pilot.kafbuilder.net", custom_domain = true },
+  { pattern = "dan.kafbuilder.net", custom_domain = true }
 ]
 
 [[durable_objects.bindings]]
@@ -24,3 +25,4 @@ class_name = "PairHub"
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["PairHub"]
+

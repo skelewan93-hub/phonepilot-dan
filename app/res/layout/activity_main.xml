@@ -457,7 +457,7 @@
             android:id="@+id/cbRemote"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Enable browser remote (localhost:8765)"
+            android:text="Same Wi-Fi console (optional)"
             android:textColor="#E5E7EB"
             android:textSize="13sp" />
 
@@ -473,7 +473,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Cloud relay - private link that works anywhere (pilot.kafbuilder.net)"
+            android:text="Cloud relay - private link that works anywhere (dan.kafbuilder.net)"
             android:textColor="#E5E7EB"
             android:textSize="13sp" />
         <TextView

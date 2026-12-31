@@ -281,7 +281,7 @@ public class MainActivity extends Activity {
             StringBuilder msg = new StringBuilder();
             msg.append("Open this link on your iPhone and tap Share > Add to Home Screen:\n\n").append(link);
             msg.append("\n\nIt is linked automatically - the code is inside the link. The link is copied to the clipboard.");
-            msg.append("\n\nNo code to type: on the iPhone just open https://pilot.kafbuilder.net - it connects by itself for the next 10 minutes (even from the Home Screen icon; it keeps retrying by itself).");
+            msg.append("\n\nNo code to type: on the iPhone just open https://dan.kafbuilder.net - it connects by itself for the next 10 minutes (even from the Home Screen icon; it keeps retrying by itself).");
             if (lan && local != null && cloud != null) msg.append("\n\nSame Wi-Fi fallback:\n").append(local);
             msg.append("\n\nKeep PhonePilot open (or playing) on this phone while you use the console.");
             final String shareLink = link;
@@ -667,8 +667,7 @@ public class MainActivity extends Activity {
         }
         String url = c.remoteUrl();
         if (url != null) {
-            tvRemote.setText("Open this on your iPhone (same Wi-Fi) and Add to Home Screen:\n" + url
-                    + "\nOr type this link code in the iPhone console: " + prefs.remoteToken());
+            tvRemote.setText("Same Wi-Fi console (optional, no code needed - it pairs itself while link mode is open):\n" + url);
         } else if (!c.remoteError().isEmpty()) {
             tvRemote.setText("Remote error: " + c.remoteError());
         } else {

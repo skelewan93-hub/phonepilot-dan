@@ -71,6 +71,31 @@ python desktop\pilot.py --mode copilot --goal "Play this game like a skilled pla
   `--backend browser --headless --url http://127.0.0.1:8787/demo_game.html` (a 10-target clicker; live-verified with DeepSeek flash).
 - Limits: screen backend captures the primary monitor only; exclusive DirectInput games may ignore synthetic input;
   Windows desktop must be unlocked.
+## Dan - the agent (2025-12 updates)
+The agent's name is **Dan**. He is the same persona on the Android phone, the iPhone console and the laptop.
+- **Talk / chat with Dan (phone app):** the TALK TO PHONEPILOT area has a text box + **Send**, a **Speak** button (one-shot voice)
+  and **Call Dan** - a live call mode: continuous listening (restarts itself forever, no per-sentence tap), Dan answers out loud
+  (TextToSpeech) and **you can talk over him** - he stops mid-sentence and listens again (barge-in, with an echo filter so his own
+  voice never triggers him). Say "call Dan" / "let's talk" to open it by voice. The chat transcript (You:/Dan:) is shown in the app
+  and in the console. (Call mode runs while the PhonePilot screen is open.)
+- **Setup assistant:** after install Dan's setup dialog runs automatically (Accessibility -> display over other apps -> AI key -> battery
+  -> optional all-files access), button "Open the setting" jumps to the exact screen. Re-run any time with **Set me up** or "Dan, set yourself up".
+- **Tell Dan to connect:** "Dan, connect my iPhone" / "link my device" / "pair my iPad" / "connect me" -> Dan starts the cloud relay,
+  opens a 10-minute pairing window, shows/copies/shares the link, and the console at https://pilot.kafbuilder.net links **by itself**
+  (one-button pairing, no code; the console also retries by itself and accepts a pasted link). "Link my iPhone - automatic" is the
+  equivalent in-app button. **Linked check:** green "Linked" banner + "LINKED - live" header on the console; on the phone Dan says
+  "Linked..." and the Remote control section shows "Linked HH:MM" plus "Cloud sync OK HH:MM:SS".
+- **Engineer mode (laptop Dan):** full-stack engineer persona with `file_write` / `file_read` / `file_list` in `desktop\workspace`
+  and `shell` running there (python / node / npm / git / dotnet ...), so he can write code, build, read errors and fix. Enable with
+  `allow_shell: true` in `desktop\pilot.json` (already set on this PC).
+- **Cleaner & security (phone):** Scan storage / Clean now (junk, broken files, duplicate copies by SHA-256, sandboxed to shared storage),
+  Security scan (accessibility eavesdroppers, device admins, notification listeners, stalkerware-family names, risky permission combos,
+  non-Play-Store installs), optional VirusTotal hash check with your free API key. Voice: "clean my phone", "scan my phone for spyware".
+- **Games / jobs:** "play <game>" opens the installed game and plays it (autopilot, or "in copilot"), "stop" ends it; "trade for me"
+  (stocks/forex/crypto rules, you log in yourself), "clean my phone", "scan my phone", browser assignments with --allow-study on the
+  laptop, email tool (drafts by default), PDF/Word documents.
+- **Install:** `Install PhonePilot.bat` (laptop: shortcuts, key, pymobiledevice3, diagnostics) and `dist\PhonePilot.apk` (phone).
+  iPhone: console at https://pilot.kafbuilder.net (auto-link), own iPhone games via bundled WebDriverAgent (`desktop\wda_setup.py`).
 ## Talk to it ┬╖ email ┬╖ documents ┬╖ trading ┬╖ study
 **Voice & chat (Android app + iPhone console).** In PhonePilot tap **Speak** (or the bubble -> Talk) and say what you want;
 the app understands and answers out loud (TextToSpeech), and shows the reply:

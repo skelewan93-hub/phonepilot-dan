@@ -213,7 +213,7 @@ public final class PilotController implements OverlayManager.Callbacks {
                 startCloud();
                 startRemote();
                 openPairingWindow();
-                reply("Connecting: I opened link mode for the next 10 minutes. On your iPhone open pilot dot kaf builder dot net - it will connect to me by itself. I am showing the link here too.");
+                reply("Connecting: I opened link mode for the next 10 minutes. On your iPhone open dan dot kaf builder dot net - it connects to me by itself, no code. I am showing the link here too.");
                 Intent li = new Intent(app, MainActivity.class);
                 li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 li.putExtra("link", true);

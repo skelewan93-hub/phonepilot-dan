@@ -126,7 +126,7 @@ public final class Prefs {
     public int mode() { return sp.getInt("mode", 0); }
     public void setMode(int v) { sp.edit().putInt("mode", v).apply(); }
 
-    public static final String DEFAULT_CLOUD_URL = "https://pilot.kafbuilder.net";
+    public static final String DEFAULT_CLOUD_URL = "https://dan.kafbuilder.net";
     public String cloudUrl() { return sp.getString("cloud_url", DEFAULT_CLOUD_URL); }
     public void setCloudUrl(String v) { sp.edit().putString("cloud_url", v.trim()).apply(); }
     public boolean cloudEnabled() { return sp.getBoolean("cloud_enabled", false); }
