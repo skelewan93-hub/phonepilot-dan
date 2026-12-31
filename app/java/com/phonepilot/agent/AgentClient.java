@@ -21,9 +21,12 @@ public final class AgentClient {
         public String baseUrl = "";
         public String apiKey = "";
         public String model = "";
-        public int maxTokens = 700;
+        /** Reasoning models (e.g. deepseek-v4-flash) think before answering; keep room for both. */
+        public int maxTokens = 1200;
+        /** "low" / "medium" / "high" for reasoning models; empty = omit the field. */
+        public String reasoningEffort = "";
         public double temperature = 0.2;
-        public int timeoutSec = 75;
+        public int timeoutSec = 90;
     }
 
     public static final class Result {
@@ -55,6 +58,9 @@ public final class AgentClient {
         root.put("model", cfg.model);
         root.put("temperature", cfg.temperature);
         root.put("max_tokens", cfg.maxTokens);
+        if (cfg.reasoningEffort != null && !cfg.reasoningEffort.trim().isEmpty()) {
+            root.put("reasoning_effort", cfg.reasoningEffort.trim());
+        }
         if (jsonMode) {
             Map<String, Object> rf = new LinkedHashMap<>();
             rf.put("type", "json_object");
@@ -168,7 +174,15 @@ public final class AgentClient {
             }
             r.content = sb.toString();
         }
-        if (r.content == null || r.content.trim().isEmpty()) { r.error = "Empty reply from the model"; return; }
+        if (r.content == null || r.content.trim().isEmpty()) {
+            Object rc = ((Map<?, ?>) message).get("reasoning_content");
+            if (rc instanceof String && !((String) rc).trim().isEmpty()) {
+                r.error = "Model spent its whole token budget on reasoning and gave no answer - raise max tokens or lower reasoning effort";
+            } else {
+                r.error = "Empty reply from the model";
+            }
+            return;
+        }
         r.content = r.content.trim();
         Object usage = m.get("usage");
         if (usage instanceof Map) {

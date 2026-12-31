@@ -24,6 +24,8 @@ import base64
 import ctypes
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -31,11 +33,92 @@ import urllib.request
 import webbrowser
 import zlib
 
-VERSION = "1.0"
-DEFAULT_BASE = "https://api.openai.com/v1"
-DEFAULT_MODEL = "gpt-4o-mini"
+import hashlib
+try:
+    import browser as browser_tool
+except Exception:  # browser.py missing -> browser tool simply unavailable
+    browser_tool = None
+try:
+    import iphone as iphone_tool
+except Exception:  # iphone.py missing -> iPhone tool simply unavailable
+    iphone_tool = None
+
+VERSION = "1.2"
+DEFAULT_BASE = "https://api.deepseek.com"
+DEFAULT_MODEL = "deepseek-v4-flash"
+DEFAULT_REASONING_EFFORT = "low"
+DEFAULT_MAX_TOKENS = 1200
 DEFAULT_GOAL = ("Play the game in front of me like a skilled player: keep progressing, win rounds, "
                 "claim rewards, skip ads when possible and never spend money. Keep playing until I press F10.")
+DEFAULT_MEMORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pilot_memory.txt")
+TOOL_ACTIONS = {"remember", "shell", "browser_open", "browser_click", "browser_fill", "browser_read", "browser_js"}
+
+
+def default_memory_path():
+    return DEFAULT_MEMORY_FILE
+
+
+def load_memory(path, max_lines=25, max_chars=1800):
+    """Newest memory notes as text (one '- note' per line), '' when there is none yet."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            lines = [ln.rstrip() for ln in f if ln.strip()]
+    except OSError:
+        return ""
+    text = "\n".join(lines[-max_lines:])
+    if len(text) > max_chars:
+        text = text[-max_chars:]
+        nl = text.find("\n")
+        if 0 <= nl < len(text) - 1:
+            text = text[nl + 1:]
+    return text
+
+
+def append_memory(path, note, max_lines=60):
+    line = " ".join((note or "").split()).strip()
+    if not line:
+        return
+    if len(line) > 240:
+        line = line[:240] + "…"
+    try:
+        lines = []
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as f:
+                lines = [ln for ln in f.read().splitlines() if ln.strip()]
+        lines.append("- " + line)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines[-max_lines:]) + "\n")
+    except OSError:
+        pass
+
+
+# Shell tool: only when explicitly enabled, never destructive commands.
+SHELL_BLOCKLIST = re.compile(
+    r"(?i)(\bformat\b|shutdown|restart-computer|restart\b|reboot|logoff|bcdedit|reg\s+delete|reg\s+add|"
+    r"rd\s+/s|rmdir\s+/s|del\s+/[a-z]*[fsq]|erase\s+/|rm\s+-rf|mkfs|diskpart|taskkill|stop-computer|"
+    r"remove-item\s+(-recurse|-force)|vssadmin|cipher\s+/w|net\s+user\s+\S+\s+/add|netsh\s+advfirewall|"
+    r"set-executionpolicy|invoke-expression|iex\s*\()")
+
+
+def run_shell(cmd, timeout=30, allow=False):
+    """Runs a shell command for the agent. Returns a short text result for the next prompt."""
+    if not allow:
+        return "shell tool is disabled (start pilot with --allow-shell to enable it)"
+    cmd = (cmd or "").strip()
+    if not cmd:
+        return "empty command"
+    if SHELL_BLOCKLIST.search(cmd):
+        return "refused: that command looks destructive and is blocked by the safety rules"
+    try:
+        p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return f"timed out after {timeout}s"
+    except Exception as e:
+        return f"could not run: {e}"
+    out = ((p.stdout or "") + (("\n" + p.stderr) if p.stderr else "")).strip()
+    if len(out) > 800:
+        out = out[:800] + "…"
+    return f"exit {p.returncode}: " + (out or "(no output)")
 
 
 def normalize_url(url):
@@ -62,52 +145,134 @@ def open_url(url, wait=6.0, out=print):
 # --------------------------------------------------------------------------- prompts
 
 
-def system_prompt():
-    return (
-        "You are PhonePilot, an AI agent that operates a computer by looking at a screenshot of the screen "
-        "and issuing ONE action per turn.\n\n"
-        "Reply with EXACTLY ONE JSON object and nothing else - no markdown, no code fences, no extra text.\n"
-        "Example: {\"thought\":\"Click the green Play button\",\"action\":\"tap\",\"x\":512,\"y\":833}\n\n"
-        "Actions (include only the fields the action needs):\n"
-        "- \"tap\": click at (x,y) with the left mouse button.\n"
-        "- \"long_press\": hold the left mouse button at (x,y) for about 0.7 s.\n"
-        "- \"swipe\": drag from (x,y) to (x2,y2) with the button held (sliders, draggable objects, scrolling).\n"
-        "- \"type\": type `text` with the keyboard into whatever has input focus.\n"
-        "- \"key\": press a key; `key` is one of \"enter\", \"esc\", \"tab\", \"space\", \"backspace\", \"delete\", "
-        "\"up\", \"down\", \"left\", \"right\", \"page_up\", \"page_down\", \"home\", \"end\", \"alt_tab\", \"win\".\n"
-        "- \"wait\": do nothing for `ms` milliseconds (1000-5000) while something loads or animates.\n"
-        "- \"done\": the task is finished or impossible; put the result in `message`.\n\n"
-        "Coordinates are integers 0-1000 normalized over the screenshot you see: x=0 is the left edge, x=1000 the "
-        "right edge, y=0 the top edge, y=1000 the bottom edge. Aim at the visible centre of the target.\n\n"
-        "Rules:\n"
-        "- Look carefully at the screenshot before acting and read the text on screen.\n"
-        "- If the game window is not in front, click inside it first.\n"
-        "- The history tells you whether each action changed the screen. If an action had no effect, do something "
-        "clearly different next time (click slightly elsewhere, close popups, scroll, press esc). Never repeat a "
-        "no-effect action more than twice.\n"
-        "- Ads, popups, sign-in prompts, rating requests or update dialogs block the way: dismiss them "
-        "(close button, \"Skip\", \"Not now\", esc) before continuing.\n"
-        "- While something is loading, animating or a cutscene is playing, prefer \"wait\" over blind clicking.\n\n"
-        "Safety (never break these):\n"
-        "- Never confirm a payment, purchase, subscription or anything that spends money. Dismiss payment sheets.\n"
-        "- Never type passwords, card numbers, PINs or personal data. Never install software, never delete files, "
-        "never change account, security or system settings.\n"
-        "- Never touch anything outside the game/task the user asked for (no other windows, tabs, email, chat).\n\n"
-        "Your job: the user has a game (or app) open in front of them. Play it like a skilled human player: make "
-        "real progress from what the game's own UI shows (levels, scores, objectives), and keep going turn after "
-        "turn - the user stops you with a hotkey. Only reply \"done\" when the game is truly over (victory / defeat "
-        "/ game-over screen) or you are stuck after several genuinely different attempts.\n"
-        "If the game runs inside a web browser (a web-game link): play in the page area, accept cookie/consent "
-        "banners, dismiss \"open in app\"/sign-in/notification popups, ignore browser tabs and the address bar, and "
-        "never navigate to other sites. If the page shows a play/start button, click it to begin.\n"
-        "Return only the JSON object."
-    )
+def _bullets(text, empty):
+    lines = ["  - " + ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    return lines if lines else ["  " + empty]
+def system_prompt(owner="", memory="", plan=None, tools=None):
+    tools = tools or {}
+    L = []
+    A = L.append
+    A("You are PhonePilot, an AI agent that works on the owner's computer by looking at the screen (and, when "
+      "available, browser and shell tools) and issuing ONE action per turn.\n")
+    A("Reply with EXACTLY ONE JSON object and nothing else - no markdown, no code fences, no extra text.")
+    A('Example: {"thought":"Click the green Play button","plan":["start a round","win it"],"action":"tap","x":512,"y":833}\n')
+    A("WHO YOU ACT FOR")
+    A("- You are the owner's personal agent. You act ON THEIR BEHALF: you have standing authority to make "
+      "decisions, set sub-goals and carry a plan through without asking for confirmation - do what a competent, "
+      "trusted friend who knows their rules would do.")
+    A("- The GOAL is the mission the owner gave you; the details are yours to decide. If something useful shows "
+      "up (a reward to claim, a chore to finish, a popup to dismiss), handle it the way the owner would want.")
+    A("- Standing rules from the owner (these come first, after the safety rules below):")
+    L.extend(_bullets(owner, "(none given - use common sense)"))
+    A("")
+    A("WHAT YOU REMEMBER FROM EARLIER (use it, and add to it when you learn something durable):")
+    L.extend(_bullets(memory, "(nothing yet)"))
+    A("")
+    A("Actions (include only the fields the action needs):")
+    A('- "tap": click at (x,y) with the left mouse button.')
+    A('- "long_press": hold the left mouse button at (x,y) for about 0.7 s.')
+    A('- "swipe": drag from (x,y) to (x2,y2) with the button held (sliders, draggable objects, scrolling).')
+    A('- "type": type `text` with the keyboard into whatever has input focus.')
+    A('- "key": press a key; `key` is one of "enter", "esc", "tab", "space", "backspace", "delete", "up", "down", '
+      '"left", "right", "page_up", "page_down", "home", "end", "alt_tab", "win".')
+    A('- "wait": do nothing for `ms` milliseconds (1000-5000) while something loads or animates.')
+    A('- "remember": save a short note in your long-term memory (owner preference, or what works in this app/game) '
+      'in `text`, then keep going.')
+    A('- "done": the mission is finished or impossible; put the result in `message`.')
+    A('Any reply may also carry "plan": an array of 1-6 short strings - your current plan for the mission, in '
+      'order. Update it whenever the situation changes; drop steps that are done.\n')
+    A("How you think (silently, every turn):")
+    A("1. Look: read the screenshot and note what changed since the last turn.")
+    A("2. Recall: which plan step are you on? what do the owner's rules and your memory tell you?")
+    A("3. Decide: pick the single best next action for the mission; if the last approach failed, switch to a "
+      "clearly different one.")
+    A("4. Verify: the next screenshot shows the result - confirm it worked before repeating or moving on.\n")
+    if tools.get("browser"):
+        A("Browser tool (you are attached to a real Chrome tab over the DevTools protocol; the screenshot you get "
+          "is the page viewport):")
+        A('- "browser_open": open `url` in the browser tab.')
+        A('- "browser_click": click the element matching CSS `selector`, or the visible element whose text contains '
+          '`text` (e.g. "Play", "Accept all").')
+        A('- "browser_fill": put `value` into the input matching `selector` (or `placeholder`), then press Enter '
+          'if `enter` is true.')
+        A('- "browser_read": return the visible text of the page (or of `selector`) - shown to you next turn.')
+        A('- "browser_js": run `script` in the page and return its value.')
+        A("Pixel actions (tap / long_press / swipe / type / key) act on the page viewport too. Prefer browser_click / "
+          "browser_fill for buttons and forms; use pixel actions for canvas/web games, and browser_read to check what "
+          "a click did.\n")
+    if tools.get("iphone"):
+        A("iPhone tool (you are driving a real iPhone through WebDriver UI automation; the screenshot is the iPhone "
+          "screen):")
+        A('- "tap" / "long_press" / "swipe" act on the iPhone screen at normalized 0-1000 coordinates.')
+        A('- "type" types into the focused field (tap the field first).')
+        A('- "key": only "home" (go to the home screen) and "enter" work on iPhone.')
+        A("- CLICKABLE ELEMENTS gives exact normalized centres from the iPhone accessibility tree - trust it over "
+          "eyeballing the screenshot.")
+        A("- To open an app that is not in front: press home, then tap its icon in the listed elements.\n")
+    if tools.get("shell"):
+        A("Shell tool:")
+        A('- "shell": run `cmd` in a shell on this computer and see its output next turn.')
+        A("Use it for computer chores (opening apps or links, inspecting files and processes that belong to the "
+          "task). NEVER run destructive commands (format, delete, shutdown, reg delete, taskkill, rm -rf), never "
+          "touch system folders, never install software, never read or send credentials.\n")
+    A("Coordinates for pixel actions are integers 0-1000 normalized over the screenshot you see: x=0 is the left "
+      "edge, x=1000 the right edge, y=0 the top edge, y=1000 the bottom edge. Aim at the visible centre of the "
+      "target.\n")
+    A("Rules:")
+    A("- Look carefully at the screenshot before acting and read the text on screen.")
+    A("- Think for yourself: you are in charge of the how. When a step does not work, diagnose it and try a "
+      "different approach instead of repeating it.")
+    A("- If the game window is not in front, click inside it first.")
+    A("- The history tells you whether each action changed the screen. If an action had no effect, do something "
+      "clearly different next time (click slightly elsewhere, close popups, scroll, press esc). Never repeat a "
+      "no-effect action more than twice.")
+    A("- Ads, popups, sign-in prompts, rating requests or update dialogs block the way: dismiss them "
+      '(close button, "Skip", "Not now", esc) before continuing.')
+    A('- While something is loading, animating or a cutscene is playing, prefer "wait" over blind clicking.\n')
+    A("Safety (never break these - they override the owner's standing rules):")
+    A("- Never confirm a payment, purchase, subscription or anything that spends money. Dismiss payment sheets.")
+    A("- Never type passwords, card numbers, PINs or personal data. Never install software, never delete files, "
+      "never change account, security or system settings.")
+    A("- Never touch anything outside the game/task the user asked for (no other windows, tabs, email, chat).")
+    A("- Never do anything illegal, hateful or harmful on the owner's behalf.\n")
+    A("Your mission: the owner has given you the GOAL above. Play the game / do the task the way they would want: "
+      "make real progress from what the UI shows (levels, scores, objectives), and keep going turn after turn - "
+      "the owner stops you with a hotkey. Only reply \"done\" when it is truly over (victory / defeat / game-over "
+      "screen) or you are stuck after several genuinely different attempts.")
+    A("If the game runs inside a web browser: play in the page area, accept cookie/consent banners, dismiss "
+      "\"open in app\"/sign-in/notification popups, ignore browser tabs and the address bar, and never navigate "
+      "to other sites. If the page shows a play/start button, click it to begin.")
+    if plan:
+        A("")
+        A("Your current plan (from your last reply):")
+        for i, step in enumerate(plan, 1):
+            A(f"  {i}. {step}")
+    A("Game skills:")
+    A("- Read the HUD first (objective, score, level, lives, timer, currency) and play toward the objective "
+      "instead of poking randomly.")
+    A("- Free stuff first: claim daily rewards, free chests, mail and energy, take free upgrades; never pay.")
+    A("- Match-3 / puzzle games: look for matches of 4-5 and cascades, prefer lower rows, and plan the swap "
+      "before clicking.")
+    A("- Shooters / action / platformers: aim at the centre of targets, lead moving targets, hold for charged "
+      "shots (long_press), time jumps just before obstacles.")
+    A("- Timers and cooldowns: click once, then wait for the animation or progress bar to finish before acting "
+      "again; never double-click a purchase or a booster.")
+    A("- Between levels: close ads, claim bonuses, then click Play / Battle / Continue.")
+    A("- If the screen did not change, the click missed or the element wants a different input (long_press, "
+      "drag, esc).")
+    A("Return only the JSON object.")
+    return "\n".join(L)
 
 
-def user_message(goal, turn, width, height, history, note=None, no_change_run=0):
-    lines = ["GOAL:", (goal or "").strip() or "(no goal given - play the game well and make progress)", ""]
+def user_message(goal, turn, width, height, history, note=None, no_change_run=0, ui_text=None):
+    lines = ["GOAL (the owner's mission for you):",
+             (goal or "").strip() or "(no goal given - play the game well and make progress)", ""]
     lines.append(f"Turn {turn}. Screenshot: {width}x{height} px. Coordinates are normalized 0-1000.")
     lines.append("")
+    if ui_text:
+        lines.append("ON-SCREEN TEXT (from the page, may be partial):")
+        lines.append(ui_text.strip())
+        lines.append("")
     lines.append("HISTORY (oldest first):")
     if not history:
         lines.append("(nothing yet - this is your first move)")
@@ -134,19 +299,25 @@ ACTION_SYNONYMS = {
     "type": "type", "input": "type", "write": "type", "text": "type", "type_text": "type",
     "key": "key", "keyevent": "key", "press_key": "key",
     "wait": "wait", "sleep": "wait", "none": "wait", "noop": "wait",
-    "done": "done", "finish": "done", "complete": "done", "stop": "done", "answer": "done",
+        "done": "done", "finish": "done", "complete": "done", "stop": "done", "answer": "done",
+    "remember": "remember", "memorize": "remember", "note": "remember", "save_note": "remember", "learn": "remember",
+    "shell": "shell", "run_command": "shell", "cmd": "shell", "execute": "shell", "terminal": "shell",
+    "browser_open": "browser_open", "open_url": "browser_open", "navigate": "browser_open", "goto": "browser_open",
+    "browser_click": "browser_click", "click_text": "browser_click", "browser_click_text": "browser_click",
+    "browser_fill": "browser_fill", "browser_type": "browser_fill", "fill": "browser_fill",
+    "browser_read": "browser_read", "read_page": "browser_read", "page_text": "browser_read",
+    "browser_js": "browser_js", "browser_eval": "browser_js", "eval": "browser_js", "js": "browser_js",
 }
 KEYS = {"enter", "esc", "tab", "space", "backspace", "delete", "up", "down", "left", "right",
         "page_up", "page_down", "home", "end", "alt_tab", "win"}
 KEY_ALIASES = {"escape": "esc", "return": "enter", "del": "delete", "pgup": "page_up", "pgdn": "page_down",
                "alt+tab": "alt_tab", "windows": "win", "start": "win", "arrowup": "up", "arrowdown": "down",
                "arrowleft": "left", "arrowright": "right"}
-
-
 class ActionError(ValueError):
     pass
-
-
+def clip(s, n):
+    s = " ".join(str(s or "").split())
+    return s if len(s) <= n else s[:n] + "…"
 def _num(v, name):
     try:
         if isinstance(v, str):
@@ -154,12 +325,26 @@ def _num(v, name):
         return float(v)
     except (TypeError, ValueError):
         raise ActionError(f"{name} must be a number")
-
-
 def _clamp(v):
     return max(0.0, min(1000.0, v))
-
-
+def _parse_plan(m):
+    raw = m.get("plan")
+    plan = []
+    if isinstance(raw, list):
+        for step in raw:
+            s = " ".join(str(step).split()).strip()
+            if s:
+                plan.append(s[:140])
+            if len(plan) >= 8:
+                break
+    elif isinstance(raw, str):
+        for step in raw.splitlines():
+            s = re.sub(r"^\s*(?:\d+\s*[.)\-:]\s*|[-*]\s*)", "", step).strip()
+            if s:
+                plan.append(s[:140])
+            if len(plan) >= 8:
+                break
+    return plan
 def parse_action(content):
     """Parse the model reply into an action dict. Raises ActionError on anything unusable."""
     if not content:
@@ -183,8 +368,9 @@ def parse_action(content):
         for k, v in args.items():
             m.setdefault(k, v)
     act = {"type": kind, "thought": str(m.get("thought") or m.get("reason") or "").strip(),
-           "x": None, "y": None, "x2": None, "y2": None, "text": "", "key": "", "ms": 1000, "message": ""}
-
+           "x": None, "y": None, "x2": None, "y2": None, "text": "", "key": "", "ms": 1000, "message": "",
+           "plan": _parse_plan(m), "cmd": "", "url": "", "selector": "", "placeholder": "", "value": "",
+           "enter": False, "script": ""}
     if kind in ("tap", "long_press"):
         if m.get("x") is None or m.get("y") is None:
             raise ActionError("missing coordinates x/y")
@@ -221,11 +407,47 @@ def parse_action(content):
     elif kind == "wait":
         ms = m.get("ms", m.get("duration"))
         act["ms"] = 1500 if ms is None else max(100, min(15000, int(_num(ms, "ms"))))
+    elif kind == "remember":
+        text = str(m.get("text") or m.get("note") or m.get("message") or "").strip()
+        if not text:
+            raise ActionError("remember needs text")
+        act["text"] = text
     elif kind == "done":
         act["message"] = str(m.get("message") or act["thought"]).strip()
+    elif kind == "shell":
+        cmd = str(m.get("cmd") or m.get("command") or m.get("text") or "").strip()
+        if not cmd:
+            raise ActionError("shell needs cmd")
+        act["cmd"] = cmd
+    elif kind == "browser_open":
+        url = normalize_url(str(m.get("url") or m.get("href") or m.get("text") or ""))
+        if not url:
+            raise ActionError("browser_open needs url")
+        act["url"] = url
+    elif kind == "browser_click":
+        act["selector"] = str(m.get("selector") or "").strip()
+        act["text"] = str(m.get("text") or m.get("label") or m.get("name") or "").strip()
+        if not act["selector"] and not act["text"]:
+            if m.get("x") is not None and m.get("y") is not None:
+                act["type"] = "tap"
+                act["x"], act["y"] = _clamp(_num(m["x"], "x")), _clamp(_num(m["y"], "y"))
+            else:
+                raise ActionError("browser_click needs selector or text")
+    elif kind == "browser_fill":
+        act["value"] = str(m.get("value") if m.get("value") is not None else (m.get("text") or "")).strip()
+        act["selector"] = str(m.get("selector") or "").strip()
+        act["placeholder"] = str(m.get("placeholder") or "").strip()
+        act["enter"] = bool(m.get("enter", False))
+        if act["value"] == "":
+            raise ActionError("browser_fill needs value")
+    elif kind == "browser_read":
+        act["selector"] = str(m.get("selector") or "").strip()
+    elif kind == "browser_js":
+        script = str(m.get("script") or m.get("code") or m.get("js") or m.get("text") or "").strip()
+        if not script:
+            raise ActionError("browser_js needs script")
+        act["script"] = script
     return act
-
-
 def describe_action(a):
     t = a["type"]
     if t == "tap":
@@ -235,19 +457,28 @@ def describe_action(a):
     if t == "swipe":
         return f"swipe({round(a['x'])},{round(a['y'])} -> {round(a['x2'])},{round(a['y2'])})"
     if t == "type":
-        txt = a["text"].replace("\n", " ")
-        return 'type("' + (txt if len(txt) <= 80 else txt[:80] + "…") + '")'
+        return 'type("' + clip(a["text"], 80) + '")'
     if t == "key":
         return f"key({a['key']})"
     if t == "wait":
         return f"wait({a['ms']}ms)"
+    if t == "remember":
+        return 'remember("' + clip(a["text"], 100) + '")'
     if t == "done":
-        msg = a["message"].replace("\n", " ")
-        return 'done("' + (msg if len(msg) <= 120 else msg[:120] + "…") + '")'
-    return t
-
-
-# --------------------------------------------------------------------------- vision LLM client
+        return 'done("' + clip(a["message"], 120) + '")'
+    if t == "shell":
+        return 'shell("' + clip(a["cmd"], 100) + '")'
+    if t == "browser_open":
+        return "browser_open(" + clip(a["url"], 120) + ")"
+    if t == "browser_click":
+        return "browser_click(" + (a["selector"] or 'text="' + clip(a["text"], 60) + '"') + ")"
+    if t == "browser_fill":
+        return 'browser_fill(' + (a["selector"] or a["placeholder"] or "input") + ' = "' + clip(a["value"], 60) + '")'
+    if t == "browser_read":
+        return "browser_read(" + (a["selector"] or "page") + ")"
+    if t == "browser_js":
+        return "browser_js(" + clip(a["script"], 80) + ")"
+    return t# --------------------------------------------------------------------------- vision LLM client
 
 
 class LLMResult:
@@ -265,7 +496,8 @@ def endpoint(base_url):
     return b if b.endswith("/chat/completions") else b + "/chat/completions"
 
 
-def build_body(model, system, user, png_bytes, json_mode, max_tokens=700, temperature=0.2):
+def build_body(model, system, user, png_bytes, json_mode, max_tokens=DEFAULT_MAX_TOKENS, temperature=0.2,
+               reasoning_effort=""):
     user_content = [{"type": "text", "text": user}]
     if png_bytes:
         b64 = base64.b64encode(png_bytes).decode("ascii")
@@ -276,6 +508,8 @@ def build_body(model, system, user, png_bytes, json_mode, max_tokens=700, temper
         "max_tokens": max_tokens,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user_content}],
     }
+    if reasoning_effort:
+        body["reasoning_effort"] = reasoning_effort
     if json_mode:
         body["response_format"] = {"type": "json_object"}
     return json.dumps(body).encode("utf-8")
@@ -295,6 +529,9 @@ def _parse_reply(text):
     if isinstance(content, list):
         content = "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content)
     if not isinstance(content, str) or not content.strip():
+        if str(message.get("reasoning_content") or "").strip():
+            raise ValueError("model spent its whole token budget on reasoning and gave no answer "
+                             "(raise max_tokens or lower reasoning_effort)")
         raise ValueError("empty reply from model")
     usage = o.get("usage") or {}
     return content.strip(), int(usage.get("prompt_tokens", -1)), int(usage.get("completion_tokens", -1))
@@ -322,10 +559,14 @@ def llm_act(cfg, system, user, png_bytes, json_mode=True):
     timeout = float(cfg.get("timeout", 90))
     model = cfg.get("model", DEFAULT_MODEL)
     api_key = cfg.get("api_key", "")
+    max_tokens = int(cfg.get("max_tokens", DEFAULT_MAX_TOKENS))
+    effort = cfg.get("reasoning_effort", DEFAULT_REASONING_EFFORT)
     try:
-        status, text = _post(url, build_body(model, system, user, png_bytes, json_mode), api_key, timeout)
+        status, text = _post(url, build_body(model, system, user, png_bytes, json_mode, max_tokens,
+                                             reasoning_effort=effort), api_key, timeout)
         if status == 400 and json_mode:
-            status, text = _post(url, build_body(model, system, user, png_bytes, False), api_key, timeout)
+            status, text = _post(url, build_body(model, system, user, png_bytes, False, max_tokens,
+                                                 reasoning_effort=effort), api_key, timeout)
         if status < 200 or status >= 300:
             return LLMResult(error=f"HTTP {status}: {text[:300]}", status=status)
         content, pt, ct = _parse_reply(text)
@@ -576,6 +817,67 @@ def execute_action(act, width, height, dry_run=False):
 # --------------------------------------------------------------------------- the agent loop
 
 
+def execute_iphone_action(act, dev, width, height, dry_run=False):
+    """Performs a pixel action on the tethered iPhone (normalized 0-1000 over the iPhone screen)."""
+    if dry_run:
+        return True
+    def px(nx, ny):
+        return nx / 1000.0 * (width - 1), ny / 1000.0 * (height - 1)
+    kind = act["type"]
+    if kind == "tap":
+        x, y = px(act["x"], act["y"])
+        dev.tap(x, y)
+    elif kind == "long_press":
+        x, y = px(act["x"], act["y"])
+        dev.long_press(x, y, 0.7)
+    elif kind == "swipe":
+        x1, y1 = px(act["x"], act["y"])
+        x2, y2 = px(act["x2"], act["y2"])
+        dev.swipe(x1, y1, x2, y2, 0.4)
+    elif kind == "type":
+        dev.type_text(act["text"])
+    elif kind == "key":
+        if act["key"] == "home":
+            dev.home()
+        elif act["key"] == "enter":
+            dev.type_text("\n")
+        else:
+            raise ValueError('iPhone has no "%s" key (only "home" and "enter" work)' % act["key"])
+    elif kind == "wait":
+        time.sleep(act["ms"] / 1000.0)
+    return True
+def execute_browser_action(act, page, width, height, dry_run=False):
+    """Performs a pixel action inside the attached browser tab (normalized 0-1000 over the viewport)."""
+    if dry_run:
+        return True
+    def px(nx, ny):
+        return nx / 1000.0 * (width - 1), ny / 1000.0 * (height - 1)
+    kind = act["type"]
+    if kind == "tap":
+        x, y = px(act["x"], act["y"])
+        page.click(x, y)
+    elif kind == "long_press":
+        x, y = px(act["x"], act["y"])
+        page.mouse_down(x, y)
+        time.sleep(0.70)
+        page.mouse_up(x, y)
+    elif kind == "swipe":
+        x1, y1 = px(act["x"], act["y"])
+        x2, y2 = px(act["x2"], act["y2"])
+        page.mouse_down(x1, y1)
+        steps = 12
+        for i in range(1, steps + 1):
+            page.mouse_move(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps)
+            time.sleep(0.02)
+        page.mouse_up(x2, y2)
+    elif kind == "type":
+        page.insert_text(act["text"])
+    elif kind == "key":
+        page.key(act["key"])
+    elif kind == "wait":
+        time.sleep(act["ms"] / 1000.0)
+    return True
+# --------------------------------------------------------------------------- the agent loop
 class Pilot:
     def __init__(self, cfg, dry_run=False, out=print, ask=input):
         self.cfg = cfg
@@ -590,10 +892,15 @@ class Pilot:
         self.stopped = False
         self.paused = False
         self.errors = 0
-
+        self.plan = []
+        self.owner = cfg.get("owner", "")
+        self.memory_path = cfg.get("memory_file") or default_memory_path()
+        self.page = None            # CDP connection while the browser tool is active
+        self.iphone = None          # iphone.WDA connection while the iPhone backend is active
+        self._browser_proc = None
+        self.tools = {"browser": False, "iphone": False, "shell": bool(cfg.get("allow_shell", False))}
     def _log(self, msg):
         self.out(msg, flush=True)
-
     def check_hotkeys(self):
         if IS_WINDOWS:
             if hotkey_down("f10"):
@@ -602,18 +909,156 @@ class Pilot:
                 self.paused = not self.paused
                 self._log("[paused]" if self.paused else "[resumed]")
                 time.sleep(0.4)
-
-    def _think(self, png, out_w, out_h):
+    # ---------------------------------------------------------------- browser tool
+    def _ensure_browser(self, backend):
+        if browser_tool is None:
+            self._log("[browser tool unavailable: browser.py missing]")
+            return
+        port = int(self.cfg.get("browser_port", browser_tool.DEFAULT_PORT))
+        url = normalize_url(self.cfg.get("url") or "") or None
+        try:
+            self.page = browser_tool.connect(port, url_contains=url)
+            if url:
+                self.page.navigate(url)
+        except Exception:
+            if backend == "auto":
+                self.page = None
+                return
+            try:
+                self._browser_proc, _ = browser_tool.launch(
+                    url=url, port=port, headless=bool(self.cfg.get("headless", False)))
+                time.sleep(1.0)
+                self.page = browser_tool.connect(port)
+            except Exception as e:
+                self._log(f"[browser unavailable] {e}")
+                self.page = None
+        self.tools["browser"] = self.page is not None
+        if self.page is not None:
+            try:
+                self._log(f"[browser tool attached] port {port} -> {self.page.url()}")
+            except Exception:
+                pass
+    def _ensure_iphone(self):
+        if iphone_tool is None:
+            self._log("[iphone tool unavailable: iphone.py missing]")
+            return
+        url = self.cfg.get("iphone_url") or iphone_tool.DEFAULT_URL
+        try:
+            self.iphone = iphone_tool.connect(url)
+            self.tools["iphone"] = True
+            try:
+                app = self.iphone.active_app()
+            except Exception:
+                app = "?"
+            self._log(f"[iphone attached] {url} -> active app: {app}")
+        except Exception as e:
+            self.iphone = None
+            self._log(f"[iphone unavailable] {e}")
+            self._log("  (install WebDriverAgent on the iPhone and forward port 8100 - see desktop/WDA_SETUP.md)")
+    def _tool(self, act):
+        """Runs a tool action (memory / shell / browser) and returns text for the next prompt."""
+        t = act["type"]
+        try:
+            if t == "remember":
+                append_memory(self.memory_path, act["text"])
+                return "saved to long-term memory"
+            if t == "done":
+                append_memory(self.memory_path, "result: " + act["message"])
+                return ""
+            if t == "shell":
+                return run_shell(act["cmd"], allow=bool(self.cfg.get("allow_shell", False)))
+            if self.page is None:
+                return ("browser tool is not available - start with --backend browser (or --backend auto while "
+                        "Chrome runs with --remote-debugging-port)")
+            if t == "browser_open":
+                self.page.navigate(act["url"], wait=float(self.cfg.get("url_wait", 3.0)))
+                return "opened " + act["url"] + " | title: " + str(self.page.title())
+            if t == "browser_click":
+                if act["selector"]:
+                    js = ("(function(){var e=document.querySelector(%s); if(!e) return false; "
+                          "e.scrollIntoView({block:'center'}); e.click(); return true;})()")
+                    if not self.page.evaluate(js % json.dumps(act["selector"])):
+                        return f"no element matches selector {act['selector']}"
+                    return "clicked " + act["selector"]
+                desc = self.page.click_text(act["text"])
+                return ("clicked " + desc) if desc else f'no visible element with text containing "{act["text"]}"'
+            if t == "browser_fill":
+                r = self.page.fill(act["value"], selector=act["selector"] or None,
+                                   placeholder=act["placeholder"] or None, enter=act["enter"])
+                return ("filled " + r) if r else "no input field found to fill"
+            if t == "browser_read":
+                return clip(self.page.page_text(selector=act["selector"] or None, limit=1200), 1000) or "(page has no text)"
+            if t == "browser_js":
+                v = self.page.evaluate(act["script"])
+                text = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+                return clip(text, 900) or "(no result)"
+        except Exception as e:
+            return f"tool error: {type(e).__name__}: {e}"
+        return "unknown tool"
+    # ---------------------------------------------------------------- thinking
+    def _think(self, png, out_w, out_h, ui_text=None):
         note = self.cfg.pop("_note", None)
         user = user_message(self.cfg.get("goal", DEFAULT_GOAL), self.turn + 1, out_w, out_h,
-                            self.history, note=note, no_change_run=self.no_change)
-        return llm_act(self.cfg, system_prompt(), user, png, json_mode=True)
-
+                            self.history, note=note, no_change_run=self.no_change, ui_text=ui_text)
+        system = system_prompt(self.owner, load_memory(self.memory_path), self.plan, self.tools)
+        return llm_act(self.cfg, system, user, png, json_mode=True)
+    def _snapshot(self, max_side):
+        """Returns (png, width, height, signature). Browser viewport when attached, else the screen."""
+        if self.iphone is not None:
+            w, h = self.iphone.window_size()
+            png = self.iphone.screenshot()
+            try:
+                els = self.iphone.elements(limit=30)
+            except Exception:
+                els = ""
+            try:
+                txt = self.iphone.text(limit=400)
+            except Exception:
+                txt = ""
+            ui = ""
+            if txt:
+                ui = "ON-SCREEN TEXT (from the iPhone accessibility tree):\n" + txt + "\n\n"
+            if els:
+                ui += "CLICKABLE ELEMENTS ON SCREEN (normalized 0-1000 - tap the centre):\n" + els
+            sig = ("iphone", hashlib.md5(png).hexdigest())
+            return png, int(w), int(h), sig, ui
+        if self.page is not None:
+            w, h = self.page.viewport()
+            png = self.page.screenshot()
+            text = self.page.page_text(limit=2000)
+            try:
+                els = self.page.elements(limit=30)
+            except Exception:
+                els = ""
+            ui = text
+            if els:
+                ui += "\n\nCLICKABLE ELEMENTS ON PAGE (normalized 0-1000 - tap the centre):\n" + els
+            sig = ("page", self.page.url(), self.page.title(), len(text), hash(text[:200] + els[:200]))
+            return png, w, h, sig, ui
+        width, height, bgra = capture_screen()
+        out_w, out_h, rows = downscale_rgb(bgra, width, height, max_side)
+        return encode_png(rows, out_w, out_h), out_w, out_h, screen_signature(rows), ""
+    def _sig_changed(self, sig):
+        if isinstance(sig, tuple) and sig and sig[0] in ("page", "iphone"):
+            return self.last_sig != sig
+        return True if self.last_sig is None else not signatures_similar(self.last_sig, sig)
+    def _perform(self, act, width, height):
+        if self.iphone is not None:
+            execute_iphone_action(act, self.iphone, width, height, dry_run=self.dry_run)
+        elif self.page is not None:
+            execute_browser_action(act, self.page, width, height, dry_run=self.dry_run)
+        else:
+            execute_action(act, width, height, dry_run=self.dry_run)
     def run(self, max_steps=0):
         """Runs until stopped, done, or max_steps turns (0 = unlimited)."""
         mode = self.cfg.get("mode", "autopilot")
         delay = float(self.cfg.get("delay", 0.7))
         max_side = int(self.cfg.get("max_side", 1024))
+        backend = self.cfg.get("backend", "screen")
+        if backend == "iphone":
+            self._ensure_iphone()
+        elif backend in ("browser", "auto"):
+            self._ensure_browser(backend)
         steps_done = 0
         while not self.stopped:
             self.check_hotkeys()
@@ -626,22 +1071,18 @@ class Pilot:
                 self._log(f"[step limit reached: {steps_done}]")
                 break
             try:
-                width, height, bgra = capture_screen()
+                png, out_w, out_h, sig, ui_text = self._snapshot(max_side)
             except Exception as e:
                 self._log(f"[capture failed] {e}")
                 break
-            out_w, out_h, rows = downscale_rgb(bgra, width, height, max_side)
-            png = encode_png(rows, out_w, out_h)
-            sig = screen_signature(rows)
-            changed = True if self.last_sig is None else not signatures_similar(self.last_sig, sig)
+            changed = self._sig_changed(sig)
             if self.last_sig is not None:
                 self.no_change = 0 if changed else self.no_change + 1
                 if 0 <= self.last_history_idx < len(self.history):
-                    self.history[self.last_history_idx] += " — screen " + ("changed" if changed else "unchanged")
+                    self.history[self.last_history_idx] += " - screen " + ("changed" if changed else "unchanged")
             self.last_sig = sig
-
             self._log(f"[turn {self.turn + 1}] thinking… ({len(png) // 1024} KB screenshot)")
-            res = self._think(png, out_w, out_h)
+            res = self._think(png, out_w, out_h, ui_text)
             if not res.ok:
                 self.errors += 1
                 self._log(f"[model error] {res.error}")
@@ -657,10 +1098,12 @@ class Pilot:
                 self._log(f"[invalid reply] {e}")
                 self.cfg["_note"] = f"Your previous reply was rejected ({e}). Reply with exactly one JSON object."
                 self.history.append(f"(turn {self.turn + 1}: invalid reply rejected)")
+                self.last_history_idx = -1
                 self._trim()
                 time.sleep(0.3)
                 continue
-
+            if act.get("plan"):
+                self.plan = act["plan"]
             desc = describe_action(act)
             if mode == "copilot":
                 self._log(f"\nCOPILOT SUGGESTS: {act['thought'] or desc}")
@@ -674,36 +1117,41 @@ class Pilot:
                     break
                 if ans == "s":
                     self.history.append(f"turn {self.turn + 1}: user skipped suggestion {desc}")
+                    self.last_history_idx = -1
                     self._trim()
                     self.cfg["_note"] = "The user rejected your last suggestion. Propose a different action."
                     continue
-
             self.turn += 1
             steps_done += 1
             self.history.append(f"turn {self.turn}: {desc}")
             self.last_history_idx = len(self.history) - 1
             self._trim()
             self._log(f"[turn {self.turn}] {act['thought']}  ->  {desc}")
-
             if act["type"] == "done":
+                self._tool(act)
                 self._log(f"[done] {act['message']}")
                 break
-            if act["type"] == "wait":
-                time.sleep(act["ms"] / 1000.0)
-            else:
-                execute_action(act, width, height, dry_run=self.dry_run)
-                time.sleep(delay)
+            if act["type"] in TOOL_ACTIONS:
+                result = self._tool(act)
+                if result:
+                    self._log(f"    -> {clip(result, 200)}")
+                    self.history.append("    result: " + clip(result, 400))
+                    self._trim()
+                time.sleep(min(delay, 0.4))
+                continue
+            try:
+                self._perform(act, out_w, out_h)
+            except Exception as e:
+                self.history.append("    error: " + clip(f"{type(e).__name__}: {e}", 200))
+                self._log(f"    -> action failed: {e}")
+            time.sleep(delay)
         return self.turn
-
     def _trim(self):
-        while len(self.history) > 14:
+        while len(self.history) > 16:
             self.history.pop(0)
             self.last_history_idx -= 1
         if self.last_history_idx < 0:
-            self.last_history_idx = -1
-
-
-# --------------------------------------------------------------------------- CLI
+            self.last_history_idx = -1# --------------------------------------------------------------------------- CLI
 
 
 def load_config(path=None):
@@ -719,6 +1167,15 @@ def load_config(path=None):
     cfg.setdefault("mode", "autopilot")
     cfg.setdefault("url", "")
     cfg.setdefault("url_wait", 6.0)
+    cfg.setdefault("owner", "")
+    cfg.setdefault("reasoning_effort", DEFAULT_REASONING_EFFORT)
+    cfg.setdefault("max_tokens", DEFAULT_MAX_TOKENS)
+    cfg.setdefault("backend", "screen")
+    cfg.setdefault("browser_port", 9222)
+    cfg.setdefault("iphone_url", "")
+    cfg.setdefault("headless", False)
+    cfg.setdefault("allow_shell", False)
+    cfg.setdefault("memory_file", "")
     return cfg
 
 
@@ -749,8 +1206,19 @@ def selftest():
 def main(argv=None):
     ap = argparse.ArgumentParser(description="PhonePilot desktop - AI copilot/autopilot for your laptop screen")
     ap.add_argument("--goal", help="what the agent should do (default: play the game in front of you)")
+    ap.add_argument("--owner", help='who you are + your standing rules, e.g. "I am Alex. Never spend money; claim rewards."')
     ap.add_argument("--url", help="web-game link to open in the browser before the agent starts playing")
     ap.add_argument("--url-wait", type=float, help="seconds to wait after opening --url (default 6)")
+    ap.add_argument("--backend", choices=["screen", "browser", "auto", "iphone"],
+                    help="screen = whole desktop (default); browser = drive the Chrome tab via DevTools; "
+                         "auto = use the browser tab if Chrome is already on the debug port, else the screen; "
+                         "iphone = drive a tethered iPhone through WebDriverAgent")
+    ap.add_argument("--iphone-url", help="WebDriverAgent URL for --backend iphone (default http://127.0.0.1:8100)")
+    ap.add_argument("--browser-port", type=int, help="Chrome remote-debugging port (default 9222)")
+    ap.add_argument("--headless", action="store_true", help="launch the browser headless (with --backend browser)")
+    ap.add_argument("--allow-shell", action="store_true", help="let the agent run shell commands (destructive ones stay blocked)")
+    ap.add_argument("--memory-file", help="where long-term memory is stored (default desktop/pilot_memory.txt)")
+    ap.add_argument("--clear-memory", action="store_true", help="wipe long-term memory before starting")
     ap.add_argument("--mode", choices=["autopilot", "copilot"],
                     help="autopilot plays by itself; copilot asks before each move")
     ap.add_argument("--config", help="path to pilot.json")
@@ -760,6 +1228,9 @@ def main(argv=None):
     ap.add_argument("--base-url")
     ap.add_argument("--model")
     ap.add_argument("--api-key")
+    ap.add_argument("--reasoning-effort", choices=["", "low", "medium", "high"],
+                    help="thinking budget for reasoning models like deepseek-v4-flash (default low)")
+    ap.add_argument("--max-tokens", type=int, help="max completion tokens per turn (default 1200)")
     ap.add_argument("--dry-run", action="store_true", help="think and print actions but never touch mouse/keyboard")
     ap.add_argument("--selftest", action="store_true", help="check screen capture and input plumbing, then exit")
     a = ap.parse_args(argv)
@@ -770,18 +1241,35 @@ def main(argv=None):
     cfg = load_config(a.config)
     for key, val in (("goal", a.goal), ("mode", a.mode), ("delay", a.delay), ("max_side", a.max_side),
                      ("base_url", a.base_url), ("model", a.model), ("api_key", a.api_key),
-                     ("url", a.url), ("url_wait", a.url_wait)):
+                     ("url", a.url), ("url_wait", a.url_wait), ("owner", a.owner), ("backend", a.backend),
+                     ("browser_port", a.browser_port), ("memory_file", a.memory_file), ("iphone_url", a.iphone_url),
+                     ("reasoning_effort", a.reasoning_effort), ("max_tokens", a.max_tokens)):
         if val is not None:
             cfg[key] = val
+    if a.headless:
+        cfg["headless"] = True
+    if a.allow_shell:
+        cfg["allow_shell"] = True
+    mem_path = cfg.get("memory_file") or default_memory_path()
+    if a.clear_memory:
+        try:
+            os.remove(mem_path)
+        except OSError:
+            pass
     if not cfg.get("api_key"):
         print('No API key: set "api_key" in pilot.json or the OPENAI_API_KEY env var (or pass --api-key).')
         return 2
     enable_dpi_awareness()
-    print(f"PhonePilot {VERSION} | mode={cfg.get('mode')} model={cfg.get('model')} "
-          f"base={cfg.get('base_url')} dry_run={a.dry_run}"
-          + (f" url={cfg.get('url')}" if cfg.get("url") else ""))
+    print(f"PhonePilot {VERSION} | mode={cfg.get('mode')} model={cfg.get('model')} effort={cfg.get('reasoning_effort')} "
+          f"base={cfg.get('base_url')} dry_run={a.dry_run} backend={cfg.get('backend')}"
+          + (f" url={cfg.get('url')}" if cfg.get("url") else "")
+          + (" tools=browser+shell" if cfg.get("allow_shell") else ""))
+    if cfg.get("owner"):
+        print(f"Acting on behalf of: {cfg.get('owner')}")
+    if load_memory(mem_path):
+        print(f"Memory: {len(load_memory(mem_path).splitlines())} notes in {mem_path}")
     print("Hotkeys: F10 = stop, F11 = pause/resume\n")
-    if cfg.get("url"):
+    if cfg.get("url") and cfg.get("backend") != "browser":
         open_url(cfg["url"], float(cfg.get("url_wait", 6.0)))
     pilot = Pilot(cfg, dry_run=a.dry_run)
     try:

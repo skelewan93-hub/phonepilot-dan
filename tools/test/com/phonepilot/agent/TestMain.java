@@ -124,6 +124,35 @@ public final class TestMain {
         a = ActionParser.parse("{\"action\":\"tap\",\"args\":{\"x\":1,\"y\":2}}");
         checkEq(a.y, 2.0, "args nested");
 
+        // remember action + plan field (act on owner's behalf)
+        a = ActionParser.parse("{\"action\":\"remember\",\"text\":\"daily reward is bottom right\"}");
+        checkEq(a.type, "remember", "remember type");
+        checkEq(a.text, "daily reward is bottom right", "remember text");
+        a = ActionParser.parse("{\"action\":\"note\",\"note\":\"prefers skipping ads\"}");
+        checkEq(a.type, "remember", "note synonym");
+        checkEq(a.text, "prefers skipping ads", "note text");
+        expectInvalid("{\"action\":\"remember\"}", "remember without text");
+
+        a = ActionParser.parse("{\"plan\":[\"claim daily reward\",\"play level 3\"],\"action\":\"tap\",\"x\":1,\"y\":2}");
+        checkEq(a.plan.size(), 2, "plan size");
+        checkEq(a.plan.get(0), "claim daily reward", "plan first");
+        a = ActionParser.parse("{\"plan\":\"1. open shop\\n2- buy nothing\",\"action\":\"wait\"}");
+        checkEq(a.plan.size(), 2, "plan from numbered string");
+        checkEq(a.plan.get(1), "buy nothing", "plan numbering stripped");
+        a = ActionParser.parse("{\"action\":\"wait\"}");
+        checkEq(a.plan.size(), 0, "missing plan is empty");
+
+        // device tools: open app / open url
+        a = ActionParser.parse("{\"action\":\"open_app\",\"text\":\"Candy Crush\"}");
+        checkEq(a.type, "open_app", "open_app type");
+        checkEq(a.text, "Candy Crush", "open_app text");
+        a = ActionParser.parse("{\"action\":\"launch_app\",\"app\":\"com.android.chrome\"}");
+        checkEq(a.type, "open_app", "launch_app synonym");
+        a = ActionParser.parse("{\"action\":\"open_url\",\"url\":\"poki.com/g/x\"}");
+        checkEq(a.type, "open_url", "open_url type");
+        checkEq(a.text, "poki.com/g/x", "open_url text");
+        expectInvalid("{\"action\":\"open_app\"}", "open_app without app");
+        expectInvalid("{\"action\":\"open_url\"}", "open_url without url");
         expectInvalid("no json here", "no json");
         expectInvalid("{\"action\":\"fly\",\"x\":1,\"y\":2}", "unknown action");
         expectInvalid("{\"action\":\"tap\"}", "tap without coords");
@@ -142,12 +171,14 @@ public final class TestMain {
         check(game.contains("ONE JSON object"), "system asks for JSON");
         check(game.contains("Never confirm a payment"), "system has payment guard");
         check(game.contains("a game is open in the foreground"), "game prompt mentions game");
-        check(game.contains("the user stops you"), "game prompt plays until stopped");
+        check(game.contains("the owner stops you"), "game prompt plays until stopped");
         check(game.contains("runs inside a web browser"), "game prompt covers browser games");
         check(game.contains("ignore the browser tabs"), "game prompt ignores browser chrome");
         check(!phone.contains("a game is open in the foreground"), "phone prompt differs");
-        check(phone.contains("user's goal"), "phone prompt has goal task");
-        check(care.contains("free storage space"), "care prompt mentions storage");
+        check(phone.contains("carry out the GOAL"), "phone prompt has goal task");
+        check(phone.contains("decide sensible sub-goals"), "phone prompt allows initiative");
+        check(care.contains("clean and free of wasted space"), "care prompt mentions storage");
+        check(care.contains("clear cached data of apps"), "care prompt explains cleanup");
         check(care.contains("NEVER delete photos"), "care prompt protects photos");
         check(care.contains("Clear cache"), "care prompt mentions clear cache");
         check(care.contains("Never confirm a payment"), "care prompt keeps payment guard");
@@ -163,6 +194,30 @@ public final class TestMain {
         check(us.contains("step 1: tap(500,500) — screen changed"), "history in user msg");
         check(us.contains("HINT"), "no-change hint");
         check(us.contains("NOTE: be careful"), "note in user msg");
+
+        // acting on the owner's behalf: profile, standing rules, memory, plan
+        String withCtx = PromptBuilder.systemPrompt(PromptBuilder.TASK_GAME,
+                "I am Alex. Never spend my money; always claim free daily rewards.",
+                "- in game Foo the daily reward button is bottom right",
+                Arrays.asList("claim daily reward", "play level 3"));
+        check(withCtx.contains("WHO YOU ACT FOR"), "owner section present");
+        check(withCtx.contains("act ON THEIR BEHALF"), "standing authority stated");
+        check(withCtx.contains("I am Alex. Never spend my money"), "owner rules injected");
+        check(withCtx.contains("daily reward button is bottom right"), "memory injected");
+        check(withCtx.contains("1. claim daily reward"), "plan step injected");
+        check(withCtx.contains("\"remember\""), "remember action documented");
+        check(withCtx.contains("override the owner's standing rules"), "safety overrides owner rules");
+        String plain = PromptBuilder.systemPrompt(PromptBuilder.TASK_GAME);
+        check(plain.contains("(none given"), "empty owner placeholder");
+        check(plain.contains("(nothing yet"), "empty memory placeholder");
+        check(!plain.contains("1. claim daily reward"), "no plan when empty");
+        check(plain.contains("Take initiative"), "game prompt asks for initiative");
+        check(game.contains("Game skills"), "game skills present in game prompt");
+        check(game.contains("How you think"), "thinking loop present");
+        check(game.contains("\"open_app\""), "open_app documented");
+        check(game.contains("\"open_url\""), "open_url documented");
+        check(game.contains("Match-3"), "game skills cover puzzle games");
+
 
         String empty = PromptBuilder.userMessage("", 1, 100, 100, null, false, "", new ArrayList<>(), null, 0);
         check(empty.contains("first move"), "empty history placeholder");
@@ -302,6 +357,9 @@ public final class TestMain {
                     code = 401;
                     resp = "{\"error\":{\"message\":\"invalid api key\"}}";
                     break;
+                case 5:
+                    resp = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"thinking about the board...\"}}]}";
+                    break;
                 default:
                     resp = "{\"choices\":[{\"message\":{\"content\":\"{\\\"thought\\\":\\\"go\\\",\\\"action\\\":\\\"tap\\\",\\\"x\\\":300,\\\"y\\\":400}\"}}],\"usage\":{\"prompt_tokens\":200,\"completion_tokens\":20}}";
             }
@@ -349,6 +407,21 @@ public final class TestMain {
             String url = (String) ((Map<?, ?>) imgPart.get("image_url")).get("url");
             check(url.startsWith("data:image/jpeg;base64,"), "image data url");
             check(url.length() > 30, "image base64 present");
+            checkEq(((Number) body.get("max_tokens")).intValue(), 1200, "token budget leaves room for reasoning");
+            check(body.get("reasoning_effort") == null, "no reasoning_effort when unset");
+            // reasoning model (deepseek-v4-flash): reasoning_effort is forwarded; reasoning-only reply is an error
+            cfg.reasoningEffort = "low";
+            mode[0] = 0;
+            r = AgentClient.act(cfg, "SYS", "USER", jpeg, true);
+            check(r.ok(), "reasoning model happy path: " + r.error);
+            body = (Map<String, Object>) MiniJson.parse(lastBody.get());
+            checkEq(body.get("reasoning_effort"), "low", "reasoning_effort sent");
+            mode[0] = 5;
+            r = AgentClient.act(cfg, "SYS", "USER", jpeg, true);
+            check(!r.ok(), "reasoning-only reply rejected");
+            check(r.error.contains("reasoning"), "reasoning error explains itself: " + r.error);
+            cfg.reasoningEffort = "";
+            mode[0] = 0;
 
             // 1: provider rejects response_format -> automatic retry without it
             mode[0] = 1;

@@ -217,6 +217,59 @@ public class PilotService extends AccessibilityService {
         }
     }
 
+    // ---------------------------------------------------------------- app / url tools
+
+    /** Opens an app by package name or by (partial) display name, e.g. "Candy Crush" or "com.king.candycrushsaga". */
+    public boolean openApp(String query) {
+        if (query == null) return false;
+        String raw = query.trim();
+        String q = raw.toLowerCase(java.util.Locale.ROOT);
+        if (q.isEmpty()) return false;
+        try {
+            android.content.Intent launch = getPackageManager().getLaunchIntentForPackage(raw);
+            if (launch != null) {
+                launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(launch);
+                return true;
+            }
+            android.content.Intent main = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+            main.addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+            java.util.List<android.content.pm.ResolveInfo> apps =
+                    getPackageManager().queryIntentActivities(main, 0);
+            String bestPkg = null;
+            for (android.content.pm.ResolveInfo ri : apps) {
+                String label = String.valueOf(ri.loadLabel(getPackageManager())).toLowerCase(java.util.Locale.ROOT);
+                String pkg = ri.activityInfo.packageName.toLowerCase(java.util.Locale.ROOT);
+                if (pkg.equals(q) || label.equals(q)) { bestPkg = ri.activityInfo.packageName; break; }
+                if (bestPkg == null && (label.contains(q) || pkg.contains(q))) bestPkg = ri.activityInfo.packageName;
+            }
+            if (bestPkg == null) return false;
+            launch = getPackageManager().getLaunchIntentForPackage(bestPkg);
+            if (launch == null) return false;
+            launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public boolean openUrl(String url) {
+        if (url == null) return false;
+        try {
+            String u = url.trim();
+            if (u.isEmpty()) return false;
+            if (!u.contains("://")) u = "https://" + u;
+            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(u));
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     // ---------------------------------------------------------------- ui text
 
     public String uiText(int maxChars) {

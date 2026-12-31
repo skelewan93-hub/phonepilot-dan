@@ -45,6 +45,7 @@ public final class PilotController implements OverlayManager.Callbacks {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final OverlayManager overlay;
     private final List<String> history = new ArrayList<>();
+    private final List<String> plan = new ArrayList<>();
     private final Runnable tickRunnable = this::step;
 
     private int mode = OFF;
@@ -141,6 +142,7 @@ public final class PilotController implements OverlayManager.Callbacks {
 
     private void resetSession() {
         history.clear();
+        plan.clear();
         stepNo = 0;
         noChangeRun = 0;
         errorRun = 0;
@@ -255,7 +257,7 @@ public final class PilotController implements OverlayManager.Callbacks {
         bmp.recycle();
         String ui = svc.uiText(650);
 
-        String sys = PromptBuilder.systemPrompt(task);
+        String sys = PromptBuilder.systemPrompt(task, prefs.owner(), prefs.memoryForPrompt(1800), plan);
         String us = PromptBuilder.userMessage(prefs.goal(task), stepNo + 1, shotW, shotH, pkg, isGame, ui, history, note, noChangeRun);
         note = null;
 
@@ -301,6 +303,10 @@ public final class PilotController implements OverlayManager.Callbacks {
         }
         parseFailRun = 0;
         pending = a;
+        if (!a.plan.isEmpty()) {
+            plan.clear();
+            plan.addAll(a.plan);
+        }
 
         if (mode == COPILOT) {
             overlay.setBubbleColor(OverlayManager.COLOR_COPILOT);
@@ -366,8 +372,20 @@ public final class PilotController implements OverlayManager.Callbacks {
             case "wait":
                 schedule((int) a.ms);
                 break;
+            case "open_app":
+                onActionDone(svc.openApp(a.text), "open_app");
+                break;
+            case "open_url":
+                onActionDone(svc.openUrl(a.text), "open_url");
+                break;
+            case "remember":
+                prefs.addMemory(a.text);
+                setStatus("Remembered: " + clip(a.text, 80));
+                schedule(prefs.delayMs());
+                break;
             case "done": {
                 String msg = a.message == null || a.message.isEmpty() ? "Task finished" : a.message;
+                prefs.addMemory((activePkg == null ? "" : "[" + activePkg + "] ") + msg);
                 pauseWith("Done: " + msg);
                 break;
             }

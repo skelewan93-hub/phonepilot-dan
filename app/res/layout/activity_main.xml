@@ -97,6 +97,28 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="WHO YOU ACT FOR - ABOUT ME &amp; STANDING RULES"
+            android:textColor="#7DD3FC"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/etOwner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="top"
+            android:hint="e.g. I'm Alex. Never spend my money, always claim free daily rewards, skip long ads, be polite and brief when replying for me."
+            android:inputType="textMultiLine"
+            android:minLines="3"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#6B7280"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="MODE"
             android:textColor="#7DD3FC"
@@ -202,6 +224,16 @@
             android:textColorHint="#6B7280"
             android:textSize="13sp" />
 
+        <EditText
+            android:id="@+id/etEffort"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Reasoning effort for thinking models: low / medium / high (empty = off)"
+            android:inputType="text"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#6B7280"
+            android:textSize="13sp" />
+
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -266,6 +298,31 @@
             android:text="Show a dot where the agent taps"
             android:textColor="#E5E7EB"
             android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="MEMORY (WHAT THE AGENT LEARNED ABOUT YOU)"
+            android:textColor="#7DD3FC"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvMemory"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="monospace"
+            android:textColor="#D1D5DB"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnClearMemory"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Clear memory" />
 
         <TextView
             android:layout_width="wrap_content"

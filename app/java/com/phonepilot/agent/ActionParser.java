@@ -44,6 +44,18 @@ public final class ActionParser {
         SYNONYMS.put("stop", "done");
         SYNONYMS.put("answer", "done");
         SYNONYMS.put("result", "done");
+        SYNONYMS.put("remember", "remember");
+        SYNONYMS.put("memorize", "remember");
+        SYNONYMS.put("note", "remember");
+        SYNONYMS.put("save_note", "remember");
+        SYNONYMS.put("learn", "remember");
+        SYNONYMS.put("open_app", "open_app");
+        SYNONYMS.put("launch_app", "open_app");
+        SYNONYMS.put("start_app", "open_app");
+        SYNONYMS.put("open_url", "open_url");
+        SYNONYMS.put("browse", "open_url");
+        SYNONYMS.put("goto", "open_url");
+        SYNONYMS.put("navigate", "open_url");
     }
 
     public static Action parse(String content) {
@@ -75,6 +87,21 @@ public final class ActionParser {
         a.thought = str(m.get("thought"));
         if (a.thought.isEmpty()) a.thought = str(m.get("reason"));
         if (a.thought.isEmpty()) a.thought = str(m.get("reasoning"));
+
+        Object planRaw = m.get("plan");
+        if (planRaw instanceof java.util.List) {
+            for (Object step : (java.util.List<?>) planRaw) {
+                String s2 = str(step).replace('\n', ' ').trim();
+                if (!s2.isEmpty()) a.plan.add(s2.length() > 140 ? s2.substring(0, 140) : s2);
+                if (a.plan.size() >= 8) break;
+            }
+        } else if (planRaw instanceof String && !((String) planRaw).trim().isEmpty()) {
+            for (String step : ((String) planRaw).split("\n")) {
+                String s2 = step.replaceFirst("^\\s*(?:\\d+\\s*[.)\\-:]\\s*|[-*]\\s*)", "").trim();
+                if (!s2.isEmpty()) a.plan.add(s2.length() > 140 ? s2.substring(0, 140) : s2);
+                if (a.plan.size() >= 8) break;
+            }
+        }
 
         switch (type) {
             case "tap":
@@ -123,6 +150,24 @@ public final class ActionParser {
                 a.ms = ms == null ? 1500 : Math.max(100, Math.min(15000, Math.round(num(ms))));
                 break;
             }
+            case "open_app":
+                a.text = str(m.get("text"));
+                if (a.text.isEmpty()) a.text = str(m.get("app"));
+                if (a.text.isEmpty()) a.text = str(m.get("package"));
+                if (a.text.isEmpty()) a.text = str(m.get("name"));
+                if (a.text.isEmpty()) throw new IllegalArgumentException("open_app needs an app name or package");
+                break;
+            case "open_url":
+                a.text = str(m.get("url"));
+                if (a.text.isEmpty()) a.text = str(m.get("text"));
+                if (a.text.isEmpty()) throw new IllegalArgumentException("open_url needs a url");
+                break;
+            case "remember":
+                a.text = str(m.get("text"));
+                if (a.text.isEmpty()) a.text = str(m.get("note"));
+                if (a.text.isEmpty()) a.text = str(m.get("message"));
+                if (a.text.isEmpty()) throw new IllegalArgumentException("remember needs text");
+                break;
             case "done":
                 a.message = str(m.get("message"));
                 if (a.message.isEmpty()) a.message = a.thought;

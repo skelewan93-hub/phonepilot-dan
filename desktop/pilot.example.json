@@ -1,12 +1,19 @@
 {
-  "base_url": "https://api.openai.com/v1",
-  "model": "gpt-4o-mini",
+  "base_url": "https://api.deepseek.com",
+  "model": "deepseek-v4-flash",
+  "reasoning_effort": "low",
+  "max_tokens": 1200,
   "api_key": "",
+  "owner": "I am the owner. Never spend my money, always claim free rewards, skip long ads, be polite and brief when replying for me.",
   "goal": "Play this game for me like a skilled player: keep progressing, claim rewards, skip ads when possible, never spend money. Keep going until I press F10.",
   "mode": "autopilot",
+  "backend": "screen",
+  "browser_port": 9222,
   "url": "",
   "url_wait": 6,
   "delay": 0.7,
   "max_side": 1024,
-  "max_steps": 0
+  "max_steps": 0,
+  "allow_shell": false,
+  "memory_file": ""
 }

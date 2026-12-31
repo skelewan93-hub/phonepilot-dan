@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pilot Clicker - demo web game</title>
+<style>
+  * { box-sizing: border-box; user-select: none; }
+  html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; background: #10131a; color: #e5e7eb; }
+  #stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+  .hidden { display: none !important; }
+  h1 { font-size: 44px; margin: 0; }
+  p { margin: 0; color: #9ca3af; font-size: 18px; }
+  button { font-size: 26px; font-weight: 700; padding: 18px 54px; border-radius: 16px; border: 0; cursor: pointer;
+           background: #27ae60; color: #fff; }
+  button:active { transform: scale(.97); }
+  #hud { position: absolute; top: 16px; left: 16px; font-size: 28px; font-weight: 700; color: #7dd3fc; }
+  #timer { position: absolute; top: 16px; right: 16px; font-size: 28px; font-weight: 700; color: #f2994a; }
+  #target { position: absolute; width: 110px; height: 110px; border-radius: 50%; cursor: pointer;
+            background: radial-gradient(circle at 35% 35%, #ff8a80, #e53935 60%, #b71c1c); }
+  #target::after { content: ""; position: absolute; inset: 38px; border-radius: 50%; background: #fff; opacity: .9; }
+  #final { font-size: 32px; color: #27ae60; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="hud" class="hidden">Score: 0 / 10</div>
+  <div id="timer" class="hidden">60s</div>
+  <div id="target" class="hidden"></div>
+
+  <div id="startScreen" class="screen">
+    <h1>Pilot Clicker</h1>
+    <p>Click the red target 10 times before the timer runs out.</p>
+    <button id="startBtn">START</button>
+  </div>
+
+  <div id="overScreen" class="screen hidden">
+    <h1 id="overTitle">Game Over</h1>
+    <div id="final">Final score: 0</div>
+    <button id="againBtn">PLAY AGAIN</button>
+  </div>
+</div>
+<script>
+(function () {
+  var score = 0, timeLeft = 60, timer = null, playing = false;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function placeTarget() {
+    var t = $('target');
+    var w = window.innerWidth, h = window.innerHeight;
+    var x = 40 + Math.random() * Math.max(1, w - 110 - 80);
+    var y = 90 + Math.random() * Math.max(1, h - 110 - 130);
+    t.style.left = Math.round(x) + 'px';
+    t.style.top = Math.round(y) + 'px';
+  }
+
+  function startGame() {
+    score = 0; timeLeft = 60; playing = true;
+    $('startScreen').classList.add('hidden');
+    $('overScreen').classList.add('hidden');
+    $('hud').classList.remove('hidden'); $('timer').classList.remove('hidden'); $('target').classList.remove('hidden');
+    $('hud').textContent = 'Score: 0 / 10';
+    $('timer').textContent = '60s';
+    placeTarget();
+    timer = setInterval(function () {
+      timeLeft -= 1;
+      $('timer').textContent = Math.max(0, timeLeft) + 's';
+      if (timeLeft <= 0) endGame();
+    }, 1000);
+  }
+
+  function endGame() {
+    playing = false;
+    clearInterval(timer);
+    $('hud').classList.add('hidden'); $('timer').classList.add('hidden'); $('target').classList.add('hidden');
+    $('overScreen').classList.remove('hidden');
+    $('overTitle').textContent = score >= 10 ? 'You win!' : 'Game Over';
+    $('final').textContent = 'Final score: ' + score;
+    document.title = 'Pilot Clicker - final ' + score;
+  }
+
+  $('target').addEventListener('click', function () {
+    if (!playing) return;
+    score += 1;
+    $('hud').textContent = 'Score: ' + score + ' / 10';
+    if (score >= 10) { endGame(); return; }
+    placeTarget();
+  });
+  $('startBtn').addEventListener('click', startGame);
+  $('againBtn').addEventListener('click', startGame);
+})();
+</script>
+</body>
+</html>

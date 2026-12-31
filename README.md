@@ -38,49 +38,64 @@ A floating **AI** bubble appears (drag it anywhere). Tap it to open the control 
 - Screen off or locked → waits. Foreground app left the allowed scope → waits (no LLM calls).
 - Settings are blocked by default too, except during the Phone care task where Settings is the thing being driven.
 
-## Laptop (Windows; logic works everywhere)
-
-`desktop/pilot.py` is the same agent for your laptop screen – **Python standard library only, no pip installs**:
-
+## Laptop (Windows for real input; the loop runs anywhere)
+`desktop/pilot.py` is the same agent for your laptop screen - **Python standard library only, no pip installs**.
+The default brain is **DeepSeek `deepseek-v4-flash`** (`https://api.deepseek.com`, `reasoning_effort=low`,
+`max_tokens=1200`) - just set `OPENAI_API_KEY` to your DeepSeek key (or `"api_key"` in `desktop/pilot.json`).
 ```powershell
-# check screen capture + input plumbing (never clicks anything)
-python desktop\pilot.py --selftest
-
-# autopilot: opens the web game link (optional) and plays until you press F10
-python desktop\pilot.py --mode autopilot --url "https://poki.com/g/basketball-stars"
-
-# copilot: prints each suggested move, press Enter to do it / s to skip / q to stop
+$env:OPENAI_API_KEY = "sk-..."                                  # your DeepSeek key
+python desktop\pilot.py --selftest                              # check capture + input plumbing (safe)
+# 1) whole desktop (screen + SendInput mouse/keyboard), plays until you press F10
+python desktop\pilot.py --mode autopilot --owner "I am Alex. Never spend money; claim free rewards; skip ads."
+# 2) browser backend: drives the Chrome tab over the DevTools protocol (launches Chrome on port 9222)
+python desktop\pilot.py --backend browser --url "https://poki.com/g/your-game" --mode autopilot
+# 3) iPhone backend: drives your tethered iPhone through WebDriverAgent (see desktop\WDA_SETUP.md)
+python desktop\pilot.py --backend iphone --mode autopilot --goal "Play the game that is open on my iPhone."
+# copilot: prints each suggested move, Enter = do it, s = skip, q = stop
 python desktop\pilot.py --mode copilot --goal "Play this game like a skilled player"
 ```
-
-- Set the model either with flags (`--base-url`, `--model`, `--api-key`) or copy `desktop/pilot.example.json` to `desktop/pilot.json` and fill it in (`OPENAI_API_KEY` env var works too).
-- Loop: GDI screenshot → downscale to 1024 px → PNG → vision LLM (same JSON action contract) → real mouse/keyboard via `SendInput` (tap, long-press, drag, type, keys, Alt-Tab). Hotkeys: **F10 stop**, **F11 pause/resume**, Ctrl+C.
-- Same guard rails as Android: payment/password/install rules, no-effect-screen detection, pause after 3 model errors or 3 rejected replies, `done` stops with a message.
-- `--dry-run` thinks and prints actions without touching mouse/keyboard (also how it runs on macOS/Linux until an input backend is added).
-- Limits: captures the primary monitor only; games that grab the mouse with raw/exclusive DirectInput may ignore synthetic input; on Windows the desktop must be unlocked.
-
+- **Acts on your behalf**: `--owner` is who you are + your standing rules; `"remember"` notes go to `desktop/pilot_memory.txt`
+  and are fed back into later sessions; the model keeps and updates a `"plan"` array. Safety rules override your standing rules.
+- **Tools** the model can call (each documented in its prompt):
+  - screen pixel actions (`tap`, `long_press`, `swipe`, `type`, `key`) via SendInput;
+  - **browser tool** (`browser_open/click/fill/read/js` + DOM element map with exact normalized centres, CDP over stdlib websocket);
+  - **shell tool** (`shell`, only with `--allow-shell`; destructive commands are blocklisted);
+  - **iPhone tool** (`desktop/iphone.py`: WDA screenshot, accessibility-tree element map, tap/long-press/drag/type/home);
+  - **memory** (`remember`, plus every `done` result is stored).
+- **Brain**: observe -> recall (owner rules, memory, plan) -> decide -> verify loop; a "screen changed / unchanged" signal
+  per action so it notices missed clicks; game skills block (read the HUD, free rewards first, match-3/shooter/platformer
+  tactics, cooldown timing); pause after 3 model errors or 3 rejected replies.
+- `--dry-run` thinks and prints actions without touching input; `--backend auto` uses a browser tab if Chrome is already
+  on the debug port and falls back to the screen; `--headless` runs Chrome headless.
+- Demo for a no-risk test: `python -m http.server 8787 --directory desktop` then
+  `--backend browser --headless --url http://127.0.0.1:8787/demo_game.html` (a 10-target clicker; live-verified with DeepSeek flash).
+- Limits: screen backend captures the primary monitor only; exclusive DirectInput games may ignore synthetic input;
+  Windows desktop must be unlocked.
 ## iPhone / iOS
-
-Apple gives third-party apps no way to inject touches into other apps, read their screens, or draw over them, so an on-device "Autopilot" like the Android one **cannot exist on iOS** (no AccessibilityService equivalent, no coordinate tapping, ReplayKit only records). What is included instead is an **installable iPhone remote control** for the phone the agent runs on:
-
-- In the Android app enable **Remote control from your iPhone / browser**; it prints `http://<phone-ip>:8765/?k=<6-digit-token>`.
-- Open that URL on the iPhone (same Wi-Fi), then Share → **Add to Home Screen**. You now have a PhonePilot icon that shows live status, storage, history, and lets you switch Copilot/Autopilot/Stop, edit the goal/task and answer Do it/Skip from the iPhone.
-- The server is off by default, only listens on the LAN, and every `/api/*` call requires the token.
-
-The only way an iPhone itself can be driven automatically is from outside the app sandbox: a computer
-tethered to the iPhone running Apple's XCTest/WebDriverAgent (Appium) — needs a Mac with Xcode (or a PC with
-`pymobiledevice3`/`tidevice` and a signed WDA). That driver is not included here; the vision-LLM loop in
-`desktop/pilot.py` is the same one it would use.
-
-## Build & test
+Apple does not let an app tap other apps, read their screens or draw over them (no AccessibilityService equivalent,
+no touch injection, overlays not allowed over other apps). So there are two different things:
+1. **Driving your installed iPhone games (what you asked for)** - works through Apple's own automation channel,
+   **WebDriverAgent** (an XCTest runner installed once on the iPhone with your Apple ID), while the PhonePilot brain
+   runs on your PC:
+   ```powershell
+   python desktop\pilot.py --backend iphone --mode autopilot --goal "Play the game that is open on my iPhone."
+   ```
+   PhonePilot reads the iPhone screenshot + the app's accessibility tree (`CLICKABLE ELEMENTS ... centre (x,y)`),
+   deepseek-v4-flash decides, and PhonePilot taps/long-presses/drags/types/home on the iPhone. Step-by-step setup
+   (Mac + Xcode, or Windows with `tidevice`/`pymobiledevice3` + a signed runner): **`desktop/WDA_SETUP.md`**.
+2. **iPhone remote console** (no PC needed for this part) - install the web console on the iPhone home screen to
+   control the Android-phone agent: enable **Remote control** in the Android app, open
+   `http://<phone-ip>:8765/?k=<token>` on the iPhone, Share -> **Add to Home Screen** (PNG icon, full-screen).## Build & test
 
 Needs JDK 11+ and an Android SDK with `platforms/android-33` + `build-tools/33.0.2` (no Gradle; `build.ps1` drives aapt2 → javac → d8 → zipalign → apksigner).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1       # -> dist\PhonePilot.apk (signed with local debug.keystore)
-powershell -ExecutionPolicy Bypass -File tools\test.ps1   # 124 JVM checks for the pure-Java Android core
-python desktop\test_pilot.py                              # 29 unit tests for the laptop agent
+powershell -ExecutionPolicy Bypass -File tools\test.ps1   # 165 JVM checks for the pure-Java Android core
+python desktop\test_pilot.py                              # 44 unit tests for the laptop agent (tools, iPhone, browser, memory, plans)
 python desktop\pilot.py --selftest                        # live check: screen capture + input plumbing
+python desktop\browser.py --selftest                      # live check: headless Chrome over CDP
+python desktop\iphone.py --selftest                       # check the WebDriverAgent client against a mock WDA
 ```
 
 Code layout (`app/java/com/phonepilot/agent`):
@@ -100,4 +115,4 @@ Code layout (`app/java/com/phonepilot/agent`):
 - Apps that set `FLAG_SECURE` cannot be screenshotted; the agent pauses with an explanation.
 - Games that ignore accessibility gesture injection (rare; anti-cheat apps) will show "gesture rejected" and pause after 4 failures.
 - The LLM must be a vision model that returns JSON; ~1 call + 1 image per step, so cost scales with play time (turn the step limit on in Guardrails if you want a cap).
-- iOS: see above — remote console only.
+- iOS: on-device autopilot is impossible (Apple); use `--backend iphone` via WebDriverAgent (desktop/WDA_SETUP.md) or the installable remote console.

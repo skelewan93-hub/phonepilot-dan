@@ -6,3 +6,6 @@ debug.keystore
 
 __pycache__/
 *.pyc
+desktop/pilot.json
+desktop/pilot_memory.txt
+

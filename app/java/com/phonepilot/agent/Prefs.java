@@ -10,8 +10,8 @@ public final class Prefs {
     private static final String FILE = "phonepilot";
     private final SharedPreferences sp;
 
-    public static final String DEF_BASE = "https://api.openai.com/v1";
-    public static final String DEF_MODEL = "gpt-4o-mini";
+    public static final String DEF_BASE = "https://api.deepseek.com";
+    public static final String DEF_MODEL = "deepseek-v4-flash";
     public static final String DEF_BLOCKED =
             "com.android.vending, com.google.android.apps.walletnfcrel, com.paypal.android.p2pmobile";
     public static final String SETTINGS_PKG = "com.android.settings";
@@ -66,6 +66,45 @@ public final class Prefs {
     public boolean showDots() { return sp.getBoolean("show_dots", true); }
     public void setShowDots(boolean v) { sp.edit().putBoolean("show_dots", v).apply(); }
 
+    /** Who the agent acts for: free-text profile and standing rules ("never spend money", "claim daily rewards"). */
+    public String owner() { return sp.getString("owner", ""); }
+    public void setOwner(String v) { sp.edit().putString("owner", v.trim()).apply(); }
+
+    /** Long-term memory: one note per line, grown by the "remember" action and session results. */
+    public String memory() { return sp.getString("memory", ""); }
+    public void setMemory(String v) { sp.edit().putString("memory", v).apply(); }
+
+    public void addMemory(String note) {
+        if (note == null) return;
+        String line = note.replace('\n', ' ').trim();
+        if (line.isEmpty()) return;
+        if (line.length() > 200) line = line.substring(0, 200);
+        String cur = memory();
+        String next = cur.isEmpty() ? "- " + line : cur + "\n- " + line;
+        // keep the newest notes only
+        String[] lines = next.split("\n");
+        if (lines.length > 40) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = lines.length - 40; i < lines.length; i++) {
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(lines[i]);
+            }
+            next = sb.toString();
+        }
+        setMemory(next);
+    }
+
+    /** Newest notes, trimmed to fit the prompt. */
+    public String memoryForPrompt(int maxChars) {
+        String m = memory().trim();
+        if (m.length() <= maxChars) return m;
+        String tail = m.substring(m.length() - maxChars);
+        int nl = tail.indexOf('\n');
+        return nl >= 0 && nl + 1 < tail.length() ? tail.substring(nl + 1) : tail;
+    }
+
+    public void clearMemory() { setMemory(""); }
+
     /** 0 = play until the user stops the agent. A positive value pauses after that many steps. */
     public int maxSteps() { return sp.getInt("max_steps", 0); }
     public void setMaxSteps(int v) { sp.edit().putInt("max_steps", Math.max(0, Math.min(5000, v))).apply(); }
@@ -108,11 +147,15 @@ public final class Prefs {
         return false;
     }
 
+    /** For reasoning models like deepseek-v4-flash: "low" / "medium" / "high" (empty = do not send the field). */
+    public String reasoningEffort() { return sp.getString("reasoning_effort", "low"); }
+    public void setReasoningEffort(String v) { sp.edit().putString("reasoning_effort", v.trim()).apply(); }
     public AgentClient.Config config() {
         AgentClient.Config c = new AgentClient.Config();
         c.baseUrl = baseUrl();
         c.apiKey = apiKey();
         c.model = model();
+        c.reasoningEffort = reasoningEffort();
         return c;
     }
 }

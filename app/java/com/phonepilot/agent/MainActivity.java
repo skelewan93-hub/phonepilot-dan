@@ -23,12 +23,14 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     private static final String[] PROVIDER_NAMES = {
+            "DeepSeek (deepseek-v4-flash) - default",
             "OpenAI (gpt-4o-mini)",
             "Google Gemini (gemini-2.5-flash)",
             "OpenRouter (google/gemini-2.5-flash)",
             "Custom (any OpenAI-compatible vision model)"
     };
     private static final String[][] PRESETS = {
+            {"https://api.deepseek.com", "deepseek-v4-flash"},
             {"https://api.openai.com/v1", "gpt-4o-mini"},
             {"https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"},
             {"https://openrouter.ai/api/v1", "google/gemini-2.5-flash"},
@@ -41,9 +43,9 @@ public class MainActivity extends Activity {
     };
 
     private Prefs prefs;
-    private EditText etBase, etModel, etKey, etGoal, etWebUrl, etGames, etBlocked, etMaxSteps, etDelay;
+    private EditText etBase, etModel, etKey, etEffort, etGoal, etWebUrl, etOwner, etGames, etBlocked, etMaxSteps, etDelay;
     private CheckBox cbDots, cbRemote;
-    private TextView tvPerms, tvStatus, tvHistory, tvStorage, tvRemote;
+    private TextView tvPerms, tvStatus, tvHistory, tvStorage, tvRemote, tvMemory;
     private Button btnCopilot, btnAutopilot, btnOff;
     private Spinner spProvider, spTask;
 
@@ -55,7 +57,7 @@ public class MainActivity extends Activity {
         }
     };
     private boolean spinnerReady = false;
-    private int initialProvider = 3;
+    private int initialProvider = 4;
     private boolean taskReady = false;
     private boolean remoteReady = false;
     private int currentTask = 0;
@@ -69,8 +71,11 @@ public class MainActivity extends Activity {
         etBase = findViewById(R.id.etBase);
         etModel = findViewById(R.id.etModel);
         etKey = findViewById(R.id.etKey);
+        etEffort = findViewById(R.id.etEffort);
         etGoal = findViewById(R.id.etGoal);
         etWebUrl = findViewById(R.id.etWebUrl);
+        etOwner = findViewById(R.id.etOwner);
+        tvMemory = findViewById(R.id.tvMemory);
         etGames = findViewById(R.id.etGames);
         etBlocked = findViewById(R.id.etBlocked);
         etMaxSteps = findViewById(R.id.etMaxSteps);
@@ -151,13 +156,20 @@ public class MainActivity extends Activity {
         btnCopilot.setOnClickListener(v -> startMode(PilotController.COPILOT));
         btnAutopilot.setOnClickListener(v -> startMode(PilotController.AUTOPILOT));
         btnOff.setOnClickListener(v -> PilotController.get(this).setMode(PilotController.OFF));
+        findViewById(R.id.btnClearMemory).setOnClickListener(v -> {
+            prefs.clearMemory();
+            refreshUi();
+            Toast.makeText(this, "Memory cleared", Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void load() {
         etBase.setText(prefs.baseUrl());
         etModel.setText(prefs.model());
         etKey.setText(prefs.apiKey());
+        etEffort.setText(prefs.reasoningEffort());
         etWebUrl.setText(prefs.webUrl());
+        etOwner.setText(prefs.owner());
         etGames.setText(prefs.extraGames());
         etBlocked.setText(prefs.blocked());
         etMaxSteps.setText(String.valueOf(prefs.maxSteps()));
@@ -169,7 +181,7 @@ public class MainActivity extends Activity {
         taskReady = true;
         etGoal.setText(prefs.goal(currentTask));
 
-        int sel = 3;
+        int sel = 4;
         for (int i = 0; i < PRESETS.length - 1; i++) {
             if (PRESETS[i][0].equalsIgnoreCase(prefs.baseUrl().trim())) sel = i;
         }
@@ -185,9 +197,11 @@ public class MainActivity extends Activity {
         prefs.setBaseUrl(text(etBase));
         prefs.setModel(text(etModel));
         prefs.setApiKey(text(etKey));
+        prefs.setReasoningEffort(text(etEffort));
         prefs.setGoal(currentTask, text(etGoal));
         prefs.setTask(currentTask);
         prefs.setWebUrl(text(etWebUrl));
+        prefs.setOwner(text(etOwner));
         prefs.setExtraGames(text(etGames));
         prefs.setBlocked(text(etBlocked));
         prefs.setShowDots(cbDots.isChecked());
@@ -241,8 +255,8 @@ public class MainActivity extends Activity {
     private void refreshUi() {
         boolean acc = PilotService.instance != null;
         boolean ov = Settings.canDrawOverlays(this);
-        tvPerms.setText((acc ? "✓ Accessibility service: ON" : "✗ Accessibility service: OFF - tap 1")
-                + "\n" + (ov ? "✓ Display over other apps: ON" : "✗ Display over other apps: OFF - tap 2"));
+        tvPerms.setText((acc ? "\u2713 Accessibility service: ON" : "\u2717 Accessibility service: OFF - tap 1")
+                + "\n" + (ov ? "\u2713 Display over other apps: ON" : "\u2717 Display over other apps: OFF - tap 2"));
 
         PilotController c = PilotController.get(this);
         int mode = c.getMode();
@@ -268,6 +282,8 @@ public class MainActivity extends Activity {
             tvRemote.setText("Remote off");
         }
 
+        String mem = prefs.memory().trim();
+        tvMemory.setText(mem.isEmpty() ? "(empty - the agent will learn as it works)" : mem);
         List<String> hist = c.getHistory();
         if (hist.isEmpty()) {
             tvHistory.setText("No actions yet.");
