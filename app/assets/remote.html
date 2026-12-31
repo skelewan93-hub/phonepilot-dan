@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -6,84 +6,88 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="PhonePilot">
-<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-title" content="Dan">
+<meta name="theme-color" content="#0b0e13">
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" sizes="180x180" href="icon.png">
 <link rel="icon" type="image/png" href="icon.png">
-<title>Dan - PhonePilot Remote</title>
+<title>Dan - PhonePilot</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  body { margin: 0; background: #0f1115; color: #e5e7eb; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-         padding: max(14px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); }
-  h1 { font-size: 22px; margin: 0 0 2px; }
-  .sub { color: #9ca3af; font-size: 12px; margin-bottom: 12px; display: flex; align-items: center; gap: 6px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; display: inline-block; }
+  body { margin: 0; background: #0b0e13; color: #e5e7eb; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         padding: max(12px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  h1 { font-size: 34px; line-height: 1; margin: 0; font-weight: 800; }
+  .sub { color: #9ca3af; font-size: 11px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; display: inline-block; flex: 0 0 auto; }
   .dot.on { background: #27ae60; box-shadow: 0 0 8px #27ae60; }
-  .card { background: #181c24; border: 1px solid #2c3442; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+  .card { background: #141a24; border: 1px solid #263042; border-radius: 18px; padding: 12px 14px; margin-bottom: 10px; }
   .label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #7dd3fc; font-weight: 700; margin-bottom: 6px; }
-  .status { font-size: 15px; white-space: pre-wrap; word-break: break-word; }
+  .status { font-size: 14px; white-space: pre-wrap; word-break: break-word; }
   .meta { color: #9ca3af; font-size: 12px; margin-top: 4px; }
   .row { display: flex; gap: 8px; margin-top: 8px; }
-  button { flex: 1; border: 1px solid #3a4252; background: #232a36; color: #fff; border-radius: 11px; padding: 12px 8px;
-           font-size: 14px; font-weight: 600; }
+  button { flex: 1; border: 0; background: #232a36; color: #fff; border-radius: 13px; padding: 12px 8px; font-size: 14px; font-weight: 700; cursor: pointer; }
   button:active { transform: scale(.98); }
-  button.blue { background: #2f80ed; border-color: #2f80ed; }
-  button.green { background: #27ae60; border-color: #27ae60; }
-  button.gray { background: #6b7280; border-color: #6b7280; }
-  button.red { background: #eb5757; border-color: #eb5757; }
-  button.ghost { background: transparent; color: #cbd5e1; }
-  textarea { width: 100%; min-height: 84px; background: #0f131a; color: #e5e7eb; border: 1px solid #2c3442;
-             border-radius: 10px; padding: 10px; font: inherit; resize: vertical; }
-  ul { list-style: none; margin: 0; padding: 0; }
-  li { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #cbd5e1; padding: 3px 0; border-bottom: 1px solid #1f2530; }
+  button.blue { background: #2f80ed; } button.green { background: #27ae60; } button.gray { background: #6b7280; }
+  button.red { background: #eb5757; } button.ghost { background: #1b2a3f; border: 1px solid #2f80ed; }
+  button.chip { flex: 1 1 30%; padding: 10px 6px; font-size: 12px; font-weight: 600; background: #1b2a3f; border: 1px solid #2f80ed; border-radius: 20px; }
+  textarea, input[type=text] { width: 100%; background: #0f131a; color: #e5e7eb; border: 1px solid #2c3442; border-radius: 12px; padding: 11px; font: inherit; }
+  #chatWrap { display: flex; flex-direction: column; gap: 5px; height: 300px; overflow-y: auto; padding: 8px; background: #0b0e13; border-radius: 14px; margin-bottom: 8px; }
+  .msg { max-width: 85%; padding: 8px 12px; border-radius: 14px; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+  .msg.me { align-self: flex-end; background: #1d4ed8; }
+  .msg.dan { align-self: flex-start; background: #14532d; }
+  .msg.think { align-self: flex-start; background: #14532d; opacity: .6; font-style: italic; }
+  ul.plain { list-style: none; margin: 0; padding: 0; }
+  ul.plain li { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #cbd5e1; padding: 3px 0; border-bottom: 1px solid #1f2530; }
   .bar { height: 8px; background: #232a36; border-radius: 6px; overflow: hidden; margin-top: 6px; }
   .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #2f80ed, #27ae60); }
-  .hide { display: none; }
+  .hide { display: none !important; }
+  a { color: #7dd3fc; }
+  #callBar { display: none; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: #123226; margin-bottom: 8px; font-size: 13px; }
+  #callBar.on { display: flex; }
+  #callBar .dot { background: #27ae60; box-shadow: 0 0 8px #27ae60; }
 </style>
 </head>
 <body>
-<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:10px">
-  <h1 style="font-size:34px;line-height:1;margin:0">Dan</h1>
-  <div class="sub" style="margin:0 0 4px"><span id="dot" class="dot"></span><span id="link">connecting...</span> &middot; console v3</div>
+<div class="top">
+  <h1>Dan</h1>
+  <div class="sub"><span id="dot" class="dot"></span><span id="link">connecting...</span> &middot; v4</div>
 </div>
-<div class="card" style="margin-top:10px">
-  <div class="label">Quick actions</div>
-  <div class="row" style="flex-wrap:wrap">
-    <button class="green" onclick="quick('play the game on screen')">Play game</button>
-    <button onclick="quick('clean my phone')">Clean phone</button>
-    <button onclick="quick('scan my phone for viruses')">Spyware scan</button>
-  </div>
-  <div class="row" style="flex-wrap:wrap">
-    <button onclick="quick('connect my iPhone')">Connect iPhone</button>
-    <button onclick="quick('set yourself up')">Set me up</button>
-    <button class="red" onclick="quick('stop')">Stop</button>
-  </div>
+<div id="linkedBanner" class="card hide" style="border-color:#27ae60;background:#12321f">
+  <div class="status" style="color:#a7f3d0;font-weight:700">Linked &#10003; - this device can control Dan now. Say something or press Call.</div>
 </div>
-
 <div id="linkCard" class="card hide" style="border-color:#b45309;background:#2a1d0e">
   <div class="label" style="color:#fbbf24">Link this device</div>
-  <div class="status" style="font-size:13px">No code needed. In PhonePilot on your phone tap <b>Link my iPhone - automatic</b> (or tell Dan: <b>connect my iPhone</b>) - this page then links itself within seconds, and keeps trying by itself until it does.</div>
+  <div class="status" style="font-size:13px">No code needed. On the phone open PhonePilot (or tell Dan: <b>connect my iPhone</b>) - this page links itself within seconds and keeps trying by itself.</div>
+  <div class="row"><button id="linkBtn" class="green" onclick="startPair(false, true)">Link this device now</button></div>
   <div class="row">
-    <button id="linkBtn" class="green" style="flex:1">Link this device now</button>
-  </div>
-  <div class="row" style="margin-top:6px">
-    <input id="pasteLink" placeholder="...or paste the link the app copied"
-           style="flex:1;background:#0f131a;color:#fff;border:1px solid #2c3442;border-radius:10px;padding:9px;font-size:12px">
+    <input id="pasteLink" type="text" placeholder="...or paste the link the app copied" style="font-size:12px">
     <button id="pasteBtn" class="blue" style="flex:0 0 74px">Use</button>
   </div>
   <div id="linkErr" class="meta"></div>
 </div>
-<div id="linkedBanner" class="card hide" style="border-color:#27ae60;background:#12321f">
-  <div class="status" style="color:#a7f3d0;font-weight:700">Linked &#10003; - this device can control Dan now. Try Copilot / Autopilot or say something.</div>
+<!-- ===== CHAT (the centre of the app) ===== -->
+<div class="card" id="chatCard">
+  <div class="label">Chat with Dan</div>
+  <div id="callBar"><span class="dot"></span><span id="callText">On the call - listening...</span></div>
+  <div id="chatWrap"></div>
+  <textarea id="talkText" style="min-height:48px" placeholder="Message Dan: play Candy Crush / clean my phone / what is on my screen? ..."></textarea>
+  <div class="row">
+    <button class="blue" id="sendTalk">Send</button>
+    <button class="ghost" id="mic">Speak</button>
+    <button class="green" id="callBtn">Call Dan</button>
+  </div>
+  <div class="meta" id="reply"></div>
+  <div class="row" style="flex-wrap:wrap">
+    <button class="chip" onclick="quick('play the game on screen')">Play game</button>
+    <button class="chip" onclick="quick('clean my phone')">Clean phone</button>
+    <button class="chip" onclick="quick('scan my phone for viruses')">Spyware scan</button>
+    <button class="chip" onclick="quick('connect my iPhone')">Connect iPhone</button>
+    <button class="chip" onclick="quick('set yourself up')">Set me up</button>
+    <button class="chip" onclick="quick('stop')">Stop</button>
+  </div>
 </div>
-
-<div id="install" class="card hide" style="border-color:#1d4ed8;background:#12203a">
-  <div class="label" style="color:#93c5fd">Install on this iPhone</div>
-  <div class="status" style="font-size:13px">Tap <b>Share</b> → <b>Add to Home Screen</b>. The PhonePilot icon then opens this console full-screen.</div>
-</div>
-
 <div id="aw" class="card hide">
   <div class="label" id="awLabel">Waiting for you</div>
   <div class="status" id="awBody"></div>
@@ -92,7 +96,6 @@
     <button id="awSecondary" class="ghost">Skip</button>
   </div>
 </div>
-
 <div class="card">
   <div class="label">Control</div>
   <div class="status" id="status">-</div>
@@ -103,161 +106,56 @@
     <button id="m0" class="gray">Stop</button>
   </div>
 </div>
-
 <div class="card">
-  <div class="label">Talk to Dan</div>
-  <ul id="chatLog" style="max-height:200px;overflow-y:auto;margin:0 0 8px 0"></ul>
-  <textarea id="talkText" style="min-height:52px" placeholder="Say: play Candy Crush / open Gmail / clean my phone / trade for me / stop"></textarea>
-  <div class="row">
-    <button id="mic" class="blue">Speak</button>
-    <button id="sendTalk" class="green">Send</button>
-  </div>
-  <div class="status" id="reply" style="margin-top:8px;font-size:13px;color:#a7f3d0">ΓÇª</div>
-</div>
-<div class="card">
-  <div class="label">Task</div>
+  <div class="label">Task &amp; goal</div>
   <div class="row" id="taskRow">
     <button data-task="0">Play game</button>
     <button data-task="1">Phone</button>
     <button data-task="2">Clean</button>
     <button data-task="3">Trade</button>
   </div>
-  <textarea id="goal" placeholder="Goal…"></textarea>
+  <textarea id="goal" placeholder="Goal..." style="margin-top:8px;min-height:64px"></textarea>
   <div class="row"><button id="saveGoal" class="blue">Save goal &amp; task</button></div>
 </div>
-
 <div class="card">
   <div class="label">Storage</div>
   <div class="status" id="storage">-</div>
   <div class="bar"><i id="storageBar" style="width:0"></i></div>
 </div>
-
-<div class="card">
-  <div class="label">Android app</div>
-  <div class="status" style="font-size:13px">Install or update the PhonePilot app on an Android phone: <a href="/app.apk" style="color:#7dd3fc">download the latest APK</a></div>
-</div>
 <div class="card">
   <div class="label">Recent actions</div>
-  <ul id="history"><li>No actions yet.</li></ul>
+  <ul class="plain" id="history"><li>No actions yet.</li></ul>
 </div>
-
+<div id="install" class="card hide" style="border-color:#1d4ed8;background:#12203a">
+  <div class="label" style="color:#93c5fd">Install on this iPhone</div>
+  <div class="status" style="font-size:13px">Tap <b>Share</b> &rarr; <b>Add to Home Screen</b>. The Dan icon then opens this console full-screen.</div>
+</div>
+<div class="card">
+  <div class="label">Android app</div>
+  <div class="status" style="font-size:13px">Install or update PhonePilot on an Android phone: <a href="/app.apk">download the latest APK</a></div>
+</div>
 <script>
 (function () {
   var params = new URLSearchParams(location.search);
   var token = params.get('k') || localStorage.getItem('pilot_k') || '';
   if (params.get('k')) localStorage.setItem('pilot_k', token);
-  var goalDirty = false, task = -1, goalLoaded = false, lastReplySeq = 0, lastChatLen = -1;
-
+  var goalDirty = false, task = -1, goalLoaded = false, lastReplySeq = 0, lastChatKey = '';
+  var pairing = null, pairTimer = null, callActive = false, recog = null, listening = false;
   function $(id) { return document.getElementById(id); }
-
-  var standalone = window.navigator.standalone === true ||
-      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-  if (!standalone) $('install').classList.remove('hide');
-
   function api(path, opts) {
     opts = opts || {};
     opts.headers = Object.assign({'X-Pilot-Token': token, 'Content-Type': 'application/json'}, opts.headers || {});
     return fetch(path, opts).then(function (r) { return r.json(); });
   }
-
-  function render(s) {
-    $('dot').className = 'dot on';
-    $('link').textContent = 'LINKED \u2713 \u00b7 live \u00b7 ' + (s.status || '');
-    var names = ['Off', 'Copilot', 'Autopilot'];
-    $('status').textContent = (names[s.mode] || 'Phone state') + (s.paused && s.mode ? ' (paused)' : '') + '\n' + (s.status || 'Dan is here - waiting for an instruction.');
-    $('meta').textContent = 'Step ' + (s.step || 0) + ' / tokens ' + (s.promptTokens >= 0 ? s.promptTokens : '-') + '+' + (s.completionTokens >= 0 ? s.completionTokens : '-') + (s._phoneAgeMs !== undefined ? ' / phone updated ' + Math.round(s._phoneAgeMs / 1000) + 's ago' : '');
-    ['m0','m1','m2'].forEach(function (id, i) { $(id).style.opacity = (i === s.mode) ? 1 : 0.55; });
-
-    var aw = $('aw');
-    if (s.awaiting === 'suggestion') {
-      aw.classList.remove('hide');
-      $('awLabel').textContent = 'Copilot suggestion';
-      $('awBody').textContent = (s.thought ? s.thought + '\n' : '') + (s.action ? '→ ' + s.action : '');
-      $('awPrimary').textContent = 'Do it'; $('awPrimary').className = 'blue';
-      $('awSecondary').textContent = 'Skip'; $('awSecondary').className = 'ghost';
-    } else if (s.awaiting === 'paused') {
-      aw.classList.remove('hide');
-      $('awLabel').textContent = 'Paused';
-      $('awBody').textContent = s.status;
-      $('awPrimary').textContent = 'Resume'; $('awPrimary').className = 'green';
-      $('awSecondary').textContent = 'Stop'; $('awSecondary').className = 'red';
-    } else {
-      aw.classList.add('hide');
-    }
-
-    if (s.task !== task) {
-      task = s.task;
-      document.querySelectorAll('#taskRow button').forEach(function (b) {
-        b.className = (Number(b.dataset.task) === task) ? 'blue' : '';
-      });
-      goalLoaded = false;
-    }
-    if (!goalDirty && s.goal !== undefined && document.activeElement !== $('goal')) {
-      $('goal').value = s.goal || '';
-      goalLoaded = true;
-    }
-
-    var used = s.totalBytes ? (s.totalBytes - s.freeBytes) / s.totalBytes : 0;
-    $('storage').textContent = (s.freeText || '-') + ' free of ' + (s.totalText || '-') + (s.totalBytes ? '  (' + Math.round(used * 100) + '% used)' : '');
-    $('storageBar').style.width = Math.round(used * 100) + '%';
-
-    if (s.replySeq !== undefined && s.replySeq !== lastReplySeq) {
-      lastReplySeq = s.replySeq;
-      if (s.reply) {
-        $('reply').textContent = s.reply;
-        try {
-          if (window.speechSynthesis) { window.speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(s.reply); u.lang = 'en-US'; window.speechSynthesis.speak(u); }
-        } catch (e) {}
-      }
-    }
-    if (s.chat && s.chat.length !== lastChatLen) {
-      lastChatLen = s.chat.length;
-      var cl = $('chatLog');
-      if (cl) {
-        cl.innerHTML = '';
-        cl.style.display = 'flex';
-        cl.style.flexDirection = 'column';
-        cl.style.gap = '4px';
-        s.chat.forEach(function (line) {
-          var li = document.createElement('li');
-          var me = line.indexOf('You:') === 0;
-          li.textContent = me ? line.slice(4).trim() : line.replace(/^Dan:\s*/, '');
-          li.style.alignSelf = me ? 'flex-end' : 'flex-start';
-          li.style.background = me ? '#1d4ed8' : '#14532d';
-          li.style.color = '#fff';
-          li.style.padding = '6px 10px';
-          li.style.borderRadius = '13px';
-          li.style.maxWidth = '85%';
-          li.style.borderBottom = 'none';
-          cl.appendChild(li);
-        });
-        cl.scrollTop = cl.scrollHeight;
-      }
-    }
-    var ul = $('history');
-    ul.innerHTML = '';
-    var h = s.history && s.history.length ? s.history : ['No actions yet.'];
-    h.slice().reverse().forEach(function (line) { var li = document.createElement('li'); li.textContent = line; ul.appendChild(li); });
-  }
-
-  function pollOnce() { api('/api/state').then(render).catch(function () {}); }
-  var pairing = null, pairTimer = null;
-  function showLinkCard(msg) {
-    $('linkCard').classList.remove('hide');
-    $('linkErr').textContent = msg || '';
-  }
-  $('linkBtn').onclick = function () { startPair(false, true); };
-  // keeps trying by itself: every 10 s it asks the relay again, so the moment the phone's pairing window is
-  // open (button "Link my iPhone - automatic" or saying "Dan, connect my iPhone") the console links itself.
+  var standalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  if (!standalone) $('install').classList.remove('hide');
+  // ---------------- link / pairing ----------------
+  function showLinkCard(msg) { $('linkCard').classList.remove('hide'); $('linkErr').textContent = msg || ''; }
   function startPair(auto, manual) {
     if (pairing) return;
-    $('linkErr').textContent = manual ? 'Asking your phone???' : 'Connecting to your phone??? press "Link my iPhone - automatic" in the PhonePilot app (or say: Dan, connect my iPhone)';
+    $('linkErr').textContent = manual ? 'Asking your phone...' : 'Connecting to your phone... open PhonePilot on the phone (or say: Dan, connect my iPhone)';
     api('/api/pair/request', {method: 'POST', body: '{}'}).then(function (r) {
-      if (!r || !r.pid) {
-        $('linkErr').textContent = 'The relay did not answer - retrying???';
-        setTimeout(function () { if (!token) startPair(false, false); }, 10000);
-        return;
-      }
+      if (!r || !r.pid) { $('linkErr').textContent = 'The relay did not answer - retrying...'; setTimeout(function () { if (!token) startPair(false, false); }, 10000); return; }
       pairing = r.pid;
       var tries = 0;
       pairTimer = setInterval(function () {
@@ -273,76 +171,209 @@
           } else if (tries >= 8 || (s && (s.status === 'denied' || s.status === 'expired'))) {
             clearInterval(pairTimer); pairing = null;
             if (token) return;
-            $('linkErr').textContent = 'Still waiting for your phone??? In the PhonePilot app press "Link my iPhone - automatic" (or tell Dan: connect my iPhone). Retrying???. If this stays like this, update the app: dan.kafbuilder.net/app.apk';
+            $('linkErr').textContent = 'Still waiting for your phone... open PhonePilot on the phone, then retry. Retrying by itself...';
             setTimeout(function () { if (!token && !pairing) startPair(false, false); }, 10000);
           }
         }).catch(function () {});
       }, 1500);
-    }).catch(function () {
-      $('linkErr').textContent = 'Relay not reachable - retrying???';
-      setTimeout(function () { if (!token) startPair(false, false); }, 10000);
-    });
+    }).catch(function () { $('linkErr').textContent = 'Relay not reachable - retrying...'; setTimeout(function () { if (!token) startPair(false, false); }, 10000); });
   }
   $('pasteBtn').onclick = function () {
     var s = ($('pasteLink').value || '').trim();
     var m = s.match(/[?&]k=([A-Za-z0-9_-]{8,64})/);
     if (!m && /^[A-Za-z0-9_-]{8,64}$/.test(s)) m = [null, s];
-    if (!m) { $('linkErr').textContent = 'That does not look like a PhonePilot link.'; return; }
+    if (!m) { $('linkErr').textContent = 'That does not look like a Dan link.'; return; }
     token = m[1]; localStorage.setItem('pilot_k', token);
     $('linkCard').classList.add('hide');
     pollOnce();
   };
-  function poll() {
-    api('/api/state').then(function (s) {
-      if (s && s.mode !== undefined) { $('linkCard').classList.add('hide'); $('linkedBanner').classList.add('hide'); $('reply').textContent = ''; render(s); }
-      else {
-        $('link').textContent = 'not linked';
-        showLinkCard(token ? 'This device was unlinked - linking again???' : '');
-        if (!pairing) startPair(true, false);
-      }
-    }).catch(function () { $('dot').className = 'dot'; $('link').textContent = 'phone not reachable (is PhonePilot running?)'; })
-      .then(function () { setTimeout(poll, 1500); });
-  }
-  function setMode(m) { api('/api/mode', {method: 'POST', body: JSON.stringify({mode: m})}).then(pollOnce); }
-
-  window.quick = function (t) { sendTalk(t); };
+  // ---------------- chat ----------------
+  function setReply(t) { $('reply').textContent = t || ''; }
   function sendTalk(text) {
     text = (text || '').trim();
     if (!text) return;
     if (!token) {
       showLinkCard('Not linked yet - this device cannot talk to Dan until it is linked. Press "Link this device now" above (or open the link the PhonePilot app copied).');
-      $('reply').textContent = 'Not linked yet - link this device first.';
+      setReply('Not linked yet - link this device first.');
       try { window.scrollTo(0, 0); } catch (e) {}
       return;
     }
     $('talkText').value = '';
-    $('reply').textContent = 'Sending to Dan...';
+    addTemp('You: ' + text);
+    setReply('Sending to Dan...');
     api('/api/talk', {method: 'POST', body: JSON.stringify({text: text})}).then(function (r) {
-      if (r && r.ok === false) { $('reply').textContent = 'Dan did not take that message (' + (r.error || 'error') + ') - is the phone connected?'; return; }
+      if (r && r.ok === false) { setReply('Dan did not take that message (' + (r.error || 'error') + ') - is the phone connected?'); return; }
       pollOnce();
-    }).catch(function () { $('reply').textContent = 'Could not reach the relay - check your connection.'; });
+    }).catch(function () { setReply('Could not reach the relay - check your connection.'); });
   }
+  window.quick = function (t) { sendTalk(t); };
   $('sendTalk').onclick = function () { sendTalk($('talkText').value); };
-  $('mic').onclick = function () {
-    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { $('reply').textContent = 'This browser has no speech recognition - type instead.'; return; }
+  $('talkText').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTalk($('talkText').value); } });
+  // temporary bubbles while waiting for the next state poll
+  var tempMsgs = [];
+  function addTemp(line) {
+    tempMsgs.push(line);
+    var w = $('chatWrap');
+    var d = document.createElement('div');
+    d.className = 'msg ' + (line.indexOf('You:') === 0 ? 'me' : 'dan');
+    d.textContent = line.replace(/^You:\s*/, '').replace(/^Dan:\s*/, '');
+    w.appendChild(d); w.scrollTop = w.scrollHeight;
+  }
+  function renderChat(chat, replySeq, speaking) {
+    var key = chat.length + ':' + (chat.length ? chat[chat.length - 1] : '') + ':' + replySeq;
+    if (key === lastChatKey) return;
+    lastChatKey = key;
+    tempMsgs = tempMsgs.filter(function (t) { return chat.indexOf(t) < 0; });
+    var w = $('chatWrap');
+    w.innerHTML = '';
+    if (!chat.length) {
+      var h = document.createElement('div'); h.className = 'msg dan';
+      h.textContent = 'Dan is here. Type a message, tap Speak, or press Call Dan for a live voice call.';
+      w.appendChild(h);
+    }
+    chat.forEach(function (line) {
+      var me = line.indexOf('You:') === 0;
+      var d = document.createElement('div');
+      d.className = 'msg ' + (me ? 'me' : 'dan');
+      d.textContent = me ? line.slice(4).trim() : line.replace(/^Dan:\s*/, '');
+      w.appendChild(d);
+    });
+    tempMsgs.forEach(function (line) {
+      var me = line.indexOf('You:') === 0;
+      var d = document.createElement('div'); d.className = 'msg ' + (me ? 'me' : 'dan');
+      d.textContent = line.replace(/^You:\s*/, '').replace(/^Dan:\s*/, '');
+      w.appendChild(d);
+    });
+    if (speaking) {
+      var t = document.createElement('div'); t.className = 'msg think'; t.textContent = 'Dan is typing...';
+      w.appendChild(t);
+    }
+    w.scrollTop = w.scrollHeight;
+  }
+  // ---------------- speech (Speak + live Call) ----------------
+  function speakText(text) {
     try {
-      var rec = new SR();
-      rec.lang = 'en-US';
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
-      rec.onresult = function (e) { sendTalk(e.results[0][0].transcript); };
-      rec.onerror = function () { $('reply').textContent = 'I did not catch that - try again or type.'; };
-      rec.start();
-      $('reply').textContent = 'ListeningΓÇª';
-    } catch (e) { $('reply').textContent = 'Microphone not available.'; }
-  };
+      if (!window.speechSynthesis) return;
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text); u.lang = 'en-US';
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function onceVoice() {
+    if (!SR) { setReply('This browser has no speech recognition - type instead.'); return; }
+    try {
+      var r = new SR(); r.lang = 'en-US'; r.interimResults = false; r.maxAlternatives = 1;
+      r.onresult = function (e) { sendTalk(e.results[0][0].transcript); };
+      r.onerror = function () { setReply('I did not catch that - try again or type.'); };
+      r.start(); setReply('Listening...');
+    } catch (e) { setReply('Microphone not available.'); }
+  }
+  $('mic').onclick = onceVoice;
+  function callLoop() {
+    if (!callActive || !SR) return;
+    try {
+      recog = new SR();
+      recog.lang = 'en-US';
+      recog.continuous = true;
+      recog.interimResults = true;
+      recog.onresult = function (e) {
+        var interim = '', finalT = '';
+        for (var i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) finalT += e.results[i][0].transcript;
+          else interim += e.results[i][0].transcript;
+        }
+        if (interim && window.speechSynthesis && window.speechSynthesis.speaking) window.speechSynthesis.cancel(); // barge-in
+        if (finalT.trim()) sendTalk(finalT.trim());
+      };
+      recog.onerror = function () { };
+      recog.onend = function () { listening = false; if (callActive) setTimeout(callLoop, 250); };
+      recog.start(); listening = true;
+      $('callText').textContent = 'On the call - listening...';
+    } catch (e) { $('callText').textContent = 'Voice call not supported in this browser - use Speak.'; }
+  }
+  function startCall() {
+    if (!SR) { setReply('This browser has no speech recognition - the live call needs Chrome or Safari.'); return; }
+    if (!token) { showLinkCard('Not linked yet - link this device before calling Dan.'); return; }
+    callActive = true;
+    $('callBtn').textContent = 'Hang up'; $('callBtn').className = 'red';
+    $('callBar').classList.add('on');
+    setReply('On the call. Talk to Dan - he answers out loud; interrupt him anytime.');
+    callLoop();
+  }
+  function endCall() {
+    callActive = false;
+    try { if (recog) recog.stop(); } catch (e) {}
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    $('callBtn').textContent = 'Call Dan'; $('callBtn').className = 'green';
+    $('callBar').classList.remove('on');
+  }
+  $('callBtn').onclick = function () { if (callActive) endCall(); else startCall(); };
+  // ---------------- state rendering ----------------
+  function render(s) {
+    $('dot').className = 'dot on';
+    $('link').textContent = 'linked - live';
+    var names = ['Off', 'Copilot', 'Autopilot'];
+    $('status').textContent = (names[s.mode] || 'Phone state') + (s.paused && s.mode ? ' (paused)' : '') + '\n' + (s.status || 'Dan is here - waiting for an instruction.');
+    $('meta').textContent = 'Step ' + (s.step || 0) + ' / tokens ' + (s.promptTokens >= 0 ? s.promptTokens : '-') + '+' + (s.completionTokens >= 0 ? s.completionTokens : '-')
+      + (s._phoneAgeMs !== undefined ? ' / phone updated ' + Math.round(s._phoneAgeMs / 1000) + 's ago' : '');
+    ['m0', 'm1', 'm2'].forEach(function (id, i) { $(id).style.opacity = (i === s.mode) ? 1 : 0.55; });
+    var aw = $('aw');
+    if (s.awaiting === 'suggestion') {
+      aw.classList.remove('hide');
+      $('awLabel').textContent = 'Copilot suggestion';
+      $('awBody').textContent = (s.thought ? s.thought + '\n' : '') + (s.action ? '-> ' + s.action : '');
+      $('awPrimary').textContent = 'Do it'; $('awPrimary').className = 'blue';
+      $('awSecondary').textContent = 'Skip'; $('awSecondary').className = 'ghost';
+    } else if (s.awaiting === 'paused') {
+      aw.classList.remove('hide');
+      $('awLabel').textContent = 'Paused';
+      $('awBody').textContent = s.status;
+      $('awPrimary').textContent = 'Resume'; $('awPrimary').className = 'green';
+      $('awSecondary').textContent = 'Stop'; $('awSecondary').className = 'red';
+    } else {
+      aw.classList.add('hide');
+    }
+    if (s.task !== task) {
+      task = s.task;
+      document.querySelectorAll('#taskRow button').forEach(function (b) { b.className = (Number(b.dataset.task) === task) ? 'blue' : ''; });
+      goalLoaded = false;
+    }
+    if (!goalDirty && s.goal !== undefined && document.activeElement !== $('goal')) { $('goal').value = s.goal || ''; goalLoaded = true; }
+    var used = s.totalBytes ? (s.totalBytes - s.freeBytes) / s.totalBytes : 0;
+    $('storage').textContent = (s.freeText || '-') + ' free of ' + (s.totalText || '-') + (s.totalBytes ? '  (' + Math.round(used * 100) + '% used)' : '');
+    $('storageBar').style.width = Math.round(used * 100) + '%';
+    renderChat(s.chat || [], s.replySeq || 0, false);
+    if (s.replySeq !== undefined && s.replySeq !== lastReplySeq) {
+      lastReplySeq = s.replySeq;
+      if (s.reply) { setReply(s.reply); speakText(s.reply); }
+    }
+    var ul = $('history');
+    ul.innerHTML = '';
+    var h = s.history && s.history.length ? s.history : ['No actions yet.'];
+    h.slice().reverse().forEach(function (line) { var li = document.createElement('li'); li.textContent = line; ul.appendChild(li); });
+  }
+  function pollOnce() { api('/api/state').then(function (s) { if (s && s.mode !== undefined) render(s); }).catch(function () {}); }
+  function poll() {
+    api('/api/state').then(function (s) {
+      if (s && s.mode !== undefined) {
+        $('linkCard').classList.add('hide'); $('linkedBanner').classList.add('hide');
+        render(s);
+      } else {
+        $('link').textContent = 'not linked';
+        $('dot').className = 'dot';
+        showLinkCard(token ? 'This device was unlinked - linking again...' : '');
+        if (!pairing) startPair(true, false);
+      }
+    }).catch(function () { $('dot').className = 'dot'; $('link').textContent = 'phone not reachable (is PhonePilot open?)'; })
+      .then(function () { setTimeout(poll, 1500); });
+  }
+  function setMode(m) { api('/api/mode', {method: 'POST', body: JSON.stringify({mode: m})}).then(pollOnce); }
   $('m0').onclick = function () { setMode(0); };
   $('m1').onclick = function () { setMode(1); };
   $('m2').onclick = function () { setMode(2); };
   $('awPrimary').onclick = function () { api('/api/card', {method: 'POST', body: JSON.stringify({choice: 'primary'})}).then(pollOnce); };
   $('awSecondary').onclick = function () { api('/api/card', {method: 'POST', body: JSON.stringify({choice: 'secondary'})}).then(pollOnce); };
-
   document.querySelectorAll('#taskRow button').forEach(function (b) {
     b.onclick = function () {
       task = Number(b.dataset.task);
@@ -354,7 +385,6 @@
   $('saveGoal').onclick = function () {
     api('/api/goal', {method: 'POST', body: JSON.stringify({task: task, goal: $('goal').value})}).then(function () { goalDirty = false; });
   };
-
   poll();
 })();
 </script>
