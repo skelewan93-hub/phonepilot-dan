@@ -49,8 +49,8 @@ public class MainActivity extends Activity {
     private EditText etTalk;
     private TextView tvReply;
     private EditText etBase, etModel, etKey, etEffort, etGoal, etWebUrl, etOwner, etGames, etBlocked, etMaxSteps, etDelay;
-    private CheckBox cbDots, cbRemote;
-    private TextView tvPerms, tvStatus, tvHistory, tvStorage, tvRemote, tvMemory;
+    private CheckBox cbDots, cbRemote, cbCloud;
+    private TextView tvPerms, tvStatus, tvHistory, tvStorage, tvRemote, tvMemory, tvCloud;
     private Button btnCopilot, btnAutopilot, btnOff;
     private Spinner spProvider, spTask;
 
@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
     private int initialProvider = 4;
     private boolean taskReady = false;
     private boolean remoteReady = false;
+    private boolean cloudReady = false;
     private int currentTask = 0;
 
     @Override
@@ -91,6 +92,8 @@ public class MainActivity extends Activity {
         etDelay = findViewById(R.id.etDelay);
         cbDots = findViewById(R.id.cbDots);
         cbRemote = findViewById(R.id.cbRemote);
+        cbCloud = findViewById(R.id.cbCloud);
+        tvCloud = findViewById(R.id.tvCloud);
         tvPerms = findViewById(R.id.tvPerms);
         tvStatus = findViewById(R.id.tvStatus);
         tvHistory = findViewById(R.id.tvHistory);
@@ -136,6 +139,12 @@ public class MainActivity extends Activity {
             @Override public void onNothingSelected(AdapterView<?> parent) {}
         });
 
+        cbCloud.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!cloudReady) return;
+            PilotController c = PilotController.get(this);
+            if (isChecked) c.startCloud(); else c.stopCloud();
+            h.postDelayed(this::refreshUi, 300);
+        });
         cbRemote.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (!remoteReady) return;
             if (isChecked) {
@@ -234,6 +243,8 @@ public class MainActivity extends Activity {
 
         cbRemote.setChecked(prefs.remoteEnabled());
         remoteReady = true;
+        cbCloud.setChecked(prefs.cloudEnabled());
+        cloudReady = true;
     }
 
     private void save() {
@@ -321,6 +332,12 @@ public class MainActivity extends Activity {
             tvStorage.setText("Storage info unavailable");
         }
 
+        String cloud = c.cloudLink();
+        if (cloud != null) {
+            tvCloud.setText("Cloud console (private link, works anywhere):\n" + cloud);
+        } else {
+            tvCloud.setText("Cloud relay off");
+        }
         String url = c.remoteUrl();
         if (url != null) {
             tvRemote.setText("Open this on your iPhone (same Wi-Fi) and Add to Home Screen:\n" + url

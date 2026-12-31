@@ -123,6 +123,24 @@ public final class Prefs {
     public int mode() { return sp.getInt("mode", 0); }
     public void setMode(int v) { sp.edit().putInt("mode", v).apply(); }
 
+    public static final String DEFAULT_CLOUD_URL = "https://pilot.kafbuilder.net";
+    public String cloudUrl() { return sp.getString("cloud_url", DEFAULT_CLOUD_URL); }
+    public void setCloudUrl(String v) { sp.edit().putString("cloud_url", v.trim()).apply(); }
+    public boolean cloudEnabled() { return sp.getBoolean("cloud_enabled", false); }
+    public void setCloudEnabled(boolean v) { sp.edit().putBoolean("cloud_enabled", v).apply(); }
+    /** Private link code for the hosted relay (12 chars, generated once on this phone). */
+    public String cloudToken() {
+        String t = sp.getString("cloud_token", "");
+        if (t.isEmpty()) {
+            SecureRandom r = new SecureRandom();
+            String abc = "abcdefghijkmnpqrstuvwxyz23456789";
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 12; i++) sb.append(abc.charAt(r.nextInt(abc.length())));
+            t = sb.toString();
+            sp.edit().putString("cloud_token", t).apply();
+        }
+        return t;
+    }
     public boolean remoteEnabled() { return sp.getBoolean("remote_enabled", false); }
     public void setRemoteEnabled(boolean v) { sp.edit().putBoolean("remote_enabled", v).apply(); }
 

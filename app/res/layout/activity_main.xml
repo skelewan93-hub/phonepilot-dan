@@ -390,6 +390,21 @@
             android:fontFamily="monospace"
             android:textColor="#D1D5DB"
             android:textSize="12sp" />
+        <CheckBox
+            android:id="@+id/cbCloud"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Cloud relay - private link that works anywhere (pilot.kafbuilder.net)"
+            android:textColor="#E5E7EB"
+            android:textSize="13sp" />
+        <TextView
+            android:id="@+id/tvCloud"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:textColor="#D1D5DB"
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/btnSave"

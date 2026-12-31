@@ -20,6 +20,10 @@
   .status { position: absolute; top: 0; left: 0; right: 0; height: 40px; background: #161b24; display: flex; align-items: center; padding: 0 14px; gap: 4px; z-index: 20; font-size: 12px; color: #9ca3af; }
   .blk { width: 12px; height: 10px; border-radius: 2px; background: #27ae60; }
   .status .time { margin-left: auto; color: #cbd5e1; font-weight: 700; }
+  .pill { position: absolute; top: 48px; right: 10px; z-index: 26; background: #27ae60; color: #fff; font-size: 11px; font-weight: 800;
+          padding: 4px 10px; border-radius: 999px; letter-spacing: .05em; display: none; box-shadow: 0 4px 14px rgba(39,174,96,.45); }
+  .pill.on { display: block; }
+  .chip-on { outline: 3px solid #a7f3d0; }
   .layer { position: absolute; inset: 40px 0 0 0; display: none; }
   .layer.on { display: flex; }
   /* home screen */
@@ -76,9 +80,10 @@
   <div class="screen">
     <div class="notch"></div>
     <div class="status" id="status"><span class="time" id="clock">9:41</span></div>
+    <div class="pill" id="apPill">AUTOPILOT ON</div>
     <div class="layer" id="console">
       <div class="ccard"><div class="clabel">PhonePilot remote</div>
-        <div><span class="cbtn blue">Copilot</span><span class="cbtn green">Autopilot</span><span class="cbtn gray">Stop</span></div>
+        <div><span class="cbtn blue">Copilot</span><span class="cbtn green" id="cAuto">Autopilot</span><span class="cbtn gray">Stop</span></div>
       </div>
       <div class="ccard"><div class="clabel">Talk to PhonePilot</div>
         <div class="bubble me" id="cUser">…</div>
@@ -197,7 +202,13 @@
     seq.forEach(function (s) {
       setTimeout(function () {
         if (!running) return;
-        if (s[0] === 'mark') { advance(); return; }
+        if (s[0] === 'mark') {
+          $('cAuto').classList.add('chip-on');
+          $('apPill').classList.add('on');
+          $('log').textContent = 'AUTOPILOT ON — it plays on your behalf until you press F10 / Stop.';
+          advance();
+          return;
+        }
         $(s[0]).textContent = s[1];
       }, s[2] / speed);
     });
@@ -231,7 +242,7 @@
   function advance() {
     if (idx + 1 >= steps.length) { finish(); return; }
     showStep(idx + 1);
-    if (idx + 1 === steps.length - 1) {
+    if (idx >= steps.length - 1) {                 // just showed the final step
       timer = setTimeout(function () { if (running) finish(); }, 1600 / speed);
     } else {
       timer = setTimeout(function () { if (running) advance(); }, 1500 / speed);
@@ -259,13 +270,18 @@
     $('action').textContent = '';
     $('turn').textContent = 'turn 0 / ' + steps.length;
     $('playBtn').textContent = 'Play demo';
+    $('apPill').classList.remove('on');
+    $('cAuto').classList.remove('chip-on');
     $('log').textContent = 'desktop/iphone_demo_run.txt — 13 turns, final score 10 / 10.';
   }
 
   $('playBtn').onclick = function () {
-    if (running) { running = false; if (timer) clearTimeout(timer); $('playBtn').textContent = 'Resume'; return; }
-    if (idx === -1) start();
-    else { running = true; $('playBtn').textContent = 'Pause'; advance(); }
+    if (running) { running = false; if (timer) { clearTimeout(timer); timer = null; } $('playBtn').textContent = 'Resume'; return; }
+    if (idx === -1 || idx >= steps.length - 1) { start(); return; }
+    running = true;
+    $('playBtn').textContent = 'Pause';
+    showStep(idx);
+    timer = setTimeout(function () { if (running) advance(); }, 900 / speed);
   };
   $('speedBtn').onclick = function () {
     speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1;

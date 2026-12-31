@@ -70,6 +70,8 @@ public final class PilotController implements OverlayManager.Callbacks {
     private RemoteServer remoteServer;
     private int remotePort = 0;
     private String remoteError = "";
+    private boolean cloudRunning = false;
+    private final Runnable cloudRunnable = this::cloudTick;
 
     private PilotController(Context ctx) {
         this.app = ctx;
@@ -88,6 +90,7 @@ public final class PilotController implements OverlayManager.Callbacks {
         if (saved == COPILOT || saved == AUTOPILOT) {
             h.postDelayed(() -> { if (mode == OFF) setMode(saved); }, 900);
         }
+        if (prefs.cloudEnabled()) h.postDelayed(this::startCloud, 1400);
     }
 
     public static synchronized PilotController get(Context ctx) {
@@ -610,6 +613,82 @@ public final class PilotController implements OverlayManager.Callbacks {
         prefs.setRemoteEnabled(false);
     }
 
+    // ---------------------------------------------------------------- cloud relay (https://pilot.kafbuilder.net, private link code)
+    public boolean isCloudRunning() { return cloudRunning; }
+    public String cloudLink() {
+        if (!cloudRunning) return null;
+        return prefs.cloudUrl() + "/?k=" + prefs.cloudToken();
+    }
+    public void startCloud() {
+        prefs.setCloudEnabled(true);
+        cloudRunning = true;
+        h.removeCallbacks(cloudRunnable);
+        h.post(cloudRunnable);
+    }
+    public void stopCloud() {
+        cloudRunning = false;
+        prefs.setCloudEnabled(false);
+        h.removeCallbacks(cloudRunnable);
+    }
+    private void cloudTick() {
+        if (!cloudRunning) return;
+        final String base = prefs.cloudUrl();
+        final String token = prefs.cloudToken();
+        final String state = buildStateJson();
+        io.execute(() -> {
+            String reply = null;
+            java.net.HttpURLConnection c = null;
+            try {
+                c = (java.net.HttpURLConnection) new java.net.URL(base + "/api/agent/sync").openConnection();
+                c.setRequestMethod("POST");
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(15000);
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                c.setRequestProperty("X-Pilot-Token", token);
+                c.setRequestProperty("User-Agent", "PhonePilotAgent/1.0");
+                byte[] body = state.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                c.setFixedLengthStreamingMode(body.length);
+                try (java.io.OutputStream os = c.getOutputStream()) { os.write(body); }
+                int code = c.getResponseCode();
+                java.io.InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                if (is != null) {
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+                    is.close();
+                }
+                if (code >= 200 && code < 300) reply = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+            } catch (Throwable ignored) {
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            final String r = reply;
+            h.post(() -> {
+                if (r != null) runCloudCommands(r);
+                if (cloudRunning) {
+                    h.removeCallbacks(cloudRunnable);
+                    h.postDelayed(cloudRunnable, 1500);
+                }
+            });
+        });
+    }
+    private void runCloudCommands(String json) {
+        try {
+            Object o = MiniJson.parse(json);
+            if (!(o instanceof Map)) return;
+            Object cmds = ((Map<?, ?>) o).get("commands");
+            if (!(cmds instanceof java.util.List)) return;
+            for (Object c : (java.util.List<?>) cmds) {
+                if (!(c instanceof Map)) continue;
+                Map<?, ?> mm = (Map<?, ?>) c;
+                Object cmd = mm.get("cmd");
+                Object body = mm.get("body");
+                if (cmd != null) handleRemoteCommand(String.valueOf(cmd), body == null ? "{}" : String.valueOf(body));
+            }
+        } catch (Throwable ignored) {}
+    }
     private String readAsset(String name) {
         byte[] b = readAssetBytes(name);
         return b == null ? "<html><body><h1>PhonePilot remote</h1><p>UI asset missing.</p></body></html>"
