@@ -44,8 +44,23 @@
 </style>
 </head>
 <body>
-<h1>PhonePilot</h1>
-<div class="sub"><span id="dot" class="dot"></span><span id="link">connecting…</span></div>
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:10px">
+  <h1 style="font-size:34px;line-height:1;margin:0">Dan</h1>
+  <div class="sub" style="margin:0 0 4px"><span id="dot" class="dot"></span><span id="link">connecting...</span> &middot; console v3</div>
+</div>
+<div class="card" style="margin-top:10px">
+  <div class="label">Quick actions</div>
+  <div class="row" style="flex-wrap:wrap">
+    <button class="green" onclick="quick('play the game on screen')">Play game</button>
+    <button onclick="quick('clean my phone')">Clean phone</button>
+    <button onclick="quick('scan my phone for viruses')">Spyware scan</button>
+  </div>
+  <div class="row" style="flex-wrap:wrap">
+    <button onclick="quick('connect my iPhone')">Connect iPhone</button>
+    <button onclick="quick('set yourself up')">Set me up</button>
+    <button class="red" onclick="quick('stop')">Stop</button>
+  </div>
+</div>
 
 <div id="linkCard" class="card hide" style="border-color:#b45309;background:#2a1d0e">
   <div class="label" style="color:#fbbf24">Link this device</div>
@@ -290,6 +305,7 @@
   }
   function setMode(m) { api('/api/mode', {method: 'POST', body: JSON.stringify({mode: m})}).then(pollOnce); }
 
+  window.quick = function (t) { sendTalk(t); };
   function sendTalk(text) {
     text = (text || '').trim();
     if (!text) return;
