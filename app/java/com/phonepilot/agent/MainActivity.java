@@ -182,6 +182,11 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
         });
 
+        if (!prefs.onboarded()) {
+            // first launch after install: Dan walks through the setup automatically
+            setupActive = true;
+            h.postDelayed(this::runSetup, 700);
+        }
         btnCopilot.setOnClickListener(v -> startMode(PilotController.COPILOT));
         btnAutopilot.setOnClickListener(v -> startMode(PilotController.AUTOPILOT));
         btnOff.setOnClickListener(v -> PilotController.get(this).setMode(PilotController.OFF));
@@ -200,6 +205,7 @@ public class MainActivity extends Activity {
         String text = SetupAssistant.checklistText(this, prefs);
         if (step == null) {
             setupActive = false;
+            prefs.setOnboarded(true);
             c.say("You are all set - everything is enabled. Just say play and the name of a game.");
             new android.app.AlertDialog.Builder(this)
                     .setTitle("Dan is ready")
@@ -219,7 +225,10 @@ public class MainActivity extends Activity {
                             else SetupAssistant.openSetting(this, target);
                         })
                 .setNeutralButton("Check again", (d, w) -> h.postDelayed(this::runSetup, 300))
-                .setNegativeButton("Close", (d, w) -> setupActive = false);
+                .setNegativeButton("Later", (d, w) -> {
+                    setupActive = false;
+                    prefs.setOnboarded(true);
+                });
         b.show();
     }
     private void askApiKey() {

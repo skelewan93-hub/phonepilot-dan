@@ -120,6 +120,9 @@ public final class Prefs {
     public int delayMs() { return sp.getInt("delay_ms", 700); }
     public void setDelayMs(int v) { sp.edit().putInt("delay_ms", Math.max(100, Math.min(5000, v))).apply(); }
 
+    /** False until the first-run setup assistant has been shown once (set up right after install). */
+    public boolean onboarded() { return sp.getBoolean("onboarded", false); }
+    public void setOnboarded(boolean v) { sp.edit().putBoolean("onboarded", v).apply(); }
     public int mode() { return sp.getInt("mode", 0); }
     public void setMode(int v) { sp.edit().putInt("mode", v).apply(); }
 
