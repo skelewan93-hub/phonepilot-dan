@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PhonePilot">
+<meta name="theme-color" content="#0f1115">
+<link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='38' fill='%231e88e5'/><path d='M68 44 L132 90 L68 136 Z' fill='white'/></svg>">
+<title>PhonePilot Remote</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: #0f1115; color: #e5e7eb; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         padding: max(14px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  .sub { color: #9ca3af; font-size: 12px; margin-bottom: 12px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; display: inline-block; }
+  .dot.on { background: #27ae60; box-shadow: 0 0 8px #27ae60; }
+  .card { background: #181c24; border: 1px solid #2c3442; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+  .label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #7dd3fc; font-weight: 700; margin-bottom: 6px; }
+  .status { font-size: 15px; white-space: pre-wrap; word-break: break-word; }
+  .meta { color: #9ca3af; font-size: 12px; margin-top: 4px; }
+  .row { display: flex; gap: 8px; margin-top: 8px; }
+  button { flex: 1; border: 1px solid #3a4252; background: #232a36; color: #fff; border-radius: 11px; padding: 12px 8px;
+           font-size: 14px; font-weight: 600; }
+  button:active { transform: scale(.98); }
+  button.blue { background: #2f80ed; border-color: #2f80ed; }
+  button.green { background: #27ae60; border-color: #27ae60; }
+  button.gray { background: #6b7280; border-color: #6b7280; }
+  button.red { background: #eb5757; border-color: #eb5757; }
+  button.ghost { background: transparent; color: #cbd5e1; }
+  textarea { width: 100%; min-height: 84px; background: #0f131a; color: #e5e7eb; border: 1px solid #2c3442;
+             border-radius: 10px; padding: 10px; font: inherit; resize: vertical; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #cbd5e1; padding: 3px 0; border-bottom: 1px solid #1f2530; }
+  .bar { height: 8px; background: #232a36; border-radius: 6px; overflow: hidden; margin-top: 6px; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #2f80ed, #27ae60); }
+  .hide { display: none; }
+</style>
+</head>
+<body>
+<h1>PhonePilot</h1>
+<div class="sub"><span id="dot" class="dot"></span><span id="link">connecting…</span></div>
+
+<div id="aw" class="card hide">
+  <div class="label" id="awLabel">Waiting for you</div>
+  <div class="status" id="awBody"></div>
+  <div class="row">
+    <button id="awPrimary" class="blue">Do it</button>
+    <button id="awSecondary" class="ghost">Skip</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="label">Control</div>
+  <div class="status" id="status">-</div>
+  <div class="meta" id="meta"></div>
+  <div class="row">
+    <button id="m1" class="blue">Copilot</button>
+    <button id="m2" class="green">Autopilot</button>
+    <button id="m0" class="gray">Stop</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="label">Task</div>
+  <div class="row" id="taskRow">
+    <button data-task="0">Play game</button>
+    <button data-task="1">Phone</button>
+    <button data-task="2">Clean phone</button>
+  </div>
+  <textarea id="goal" placeholder="Goal…"></textarea>
+  <div class="row"><button id="saveGoal" class="blue">Save goal &amp; task</button></div>
+</div>
+
+<div class="card">
+  <div class="label">Storage</div>
+  <div class="status" id="storage">-</div>
+  <div class="bar"><i id="storageBar" style="width:0"></i></div>
+</div>
+
+<div class="card">
+  <div class="label">Recent actions</div>
+  <ul id="history"><li>No actions yet.</li></ul>
+</div>
+
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var token = params.get('k') || localStorage.getItem('pilot_k') || '';
+  if (params.get('k')) localStorage.setItem('pilot_k', token);
+  var goalDirty = false, task = -1, goalLoaded = false;
+
+  function $(id) { return document.getElementById(id); }
+
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({'X-Pilot-Token': token, 'Content-Type': 'application/json'}, opts.headers || {});
+    return fetch(path, opts).then(function (r) { return r.json(); });
+  }
+
+  function render(s) {
+    $('dot').className = 'dot' + (s.mode ? ' on' : '');
+    $('link').textContent = (s.mode ? 'connected · ' : 'idle · ') + (s.remote || '');
+    var names = ['Off', 'Copilot', 'Autopilot'];
+    $('status').textContent = names[s.mode] + (s.paused && s.mode ? ' (paused)' : '') + '\n' + s.status;
+    $('meta').textContent = 'Step ' + s.step + ' · tokens ' + s.promptTokens + '+' + s.completionTokens;
+    ['m0','m1','m2'].forEach(function (id, i) { $(id).style.opacity = (i === s.mode) ? 1 : 0.55; });
+
+    var aw = $('aw');
+    if (s.awaiting === 'suggestion') {
+      aw.classList.remove('hide');
+      $('awLabel').textContent = 'Copilot suggestion';
+      $('awBody').textContent = (s.thought ? s.thought + '\n' : '') + (s.action ? '→ ' + s.action : '');
+      $('awPrimary').textContent = 'Do it'; $('awPrimary').className = 'blue';
+      $('awSecondary').textContent = 'Skip'; $('awSecondary').className = 'ghost';
+    } else if (s.awaiting === 'paused') {
+      aw.classList.remove('hide');
+      $('awLabel').textContent = 'Paused';
+      $('awBody').textContent = s.status;
+      $('awPrimary').textContent = 'Resume'; $('awPrimary').className = 'green';
+      $('awSecondary').textContent = 'Stop'; $('awSecondary').className = 'red';
+    } else {
+      aw.classList.add('hide');
+    }
+
+    if (s.task !== task) {
+      task = s.task;
+      document.querySelectorAll('#taskRow button').forEach(function (b) {
+        b.className = (Number(b.dataset.task) === task) ? 'blue' : '';
+      });
+      goalLoaded = false;
+    }
+    if (!goalDirty && s.goal !== undefined && document.activeElement !== $('goal')) {
+      $('goal').value = s.goal || '';
+      goalLoaded = true;
+    }
+
+    var used = s.totalBytes ? (s.totalBytes - s.freeBytes) / s.totalBytes : 0;
+    $('storage').textContent = s.freeText + ' free of ' + s.totalText + (s.totalBytes ? '  (' + Math.round(used * 100) + '% used)' : '');
+    $('storageBar').style.width = Math.round(used * 100) + '%';
+
+    var ul = $('history');
+    ul.innerHTML = '';
+    var h = s.history && s.history.length ? s.history : ['No actions yet.'];
+    h.slice().reverse().forEach(function (line) { var li = document.createElement('li'); li.textContent = line; ul.appendChild(li); });
+  }
+
+  function pollOnce() { api('/api/state').then(render).catch(function () {}); }
+  function poll() {
+    api('/api/state').then(function (s) {
+      if (s && s.mode !== undefined) render(s);
+      else $('link').textContent = 'token rejected - reopen the link from the phone app';
+    }).catch(function () { $('dot').className = 'dot'; $('link').textContent = 'phone not reachable'; })
+      .then(function () { setTimeout(poll, 1500); });
+  }
+
+  function setMode(m) { api('/api/mode', {method: 'POST', body: JSON.stringify({mode: m})}).then(pollOnce); }
+
+  $('m0').onclick = function () { setMode(0); };
+  $('m1').onclick = function () { setMode(1); };
+  $('m2').onclick = function () { setMode(2); };
+  $('awPrimary').onclick = function () { api('/api/card', {method: 'POST', body: JSON.stringify({choice: 'primary'})}).then(pollOnce); };
+  $('awSecondary').onclick = function () { api('/api/card', {method: 'POST', body: JSON.stringify({choice: 'secondary'})}).then(pollOnce); };
+
+  document.querySelectorAll('#taskRow button').forEach(function (b) {
+    b.onclick = function () {
+      task = Number(b.dataset.task);
+      document.querySelectorAll('#taskRow button').forEach(function (x) { x.className = (Number(x.dataset.task) === task) ? 'blue' : ''; });
+      goalDirty = true;
+    };
+  });
+  $('goal').addEventListener('input', function () { goalDirty = true; });
+  $('saveGoal').onclick = function () {
+    api('/api/goal', {method: 'POST', body: JSON.stringify({task: task, goal: $('goal').value})}).then(function () { goalDirty = false; });
+  };
+
+  poll();
+})();
+</script>
+</body>
+</html>

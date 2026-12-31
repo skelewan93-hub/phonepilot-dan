@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PhonePilot</string>
+    <string name="accessibility_description">PhonePilot uses accessibility to see the screen, tap/swipe/type for you and play the games you open in Copilot or Autopilot mode.</string>
+</resources>

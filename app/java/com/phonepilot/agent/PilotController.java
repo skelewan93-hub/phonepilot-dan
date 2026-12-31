@@ -1,0 +1,616 @@
+package com.phonepilot.agent;
+
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+/**
+ * The agent loop. Lives on the main thread; only the HTTP call runs on a worker thread.
+ *
+ *   step(): foreground check -> screenshot -> prompt -> model -> action
+ *   AUTOPILOT: execute immediately. COPILOT: show the action as a card, execute only on "Do it".
+ *
+ * Tasks: play the game the user opened / general phone assistant / phone care (clean & free space).
+ * In autopilot the loop keeps going until the user stops it (Off) or the model reports "done".
+ */
+public final class PilotController implements OverlayManager.Callbacks {
+    public static final int OFF = 0, COPILOT = 1, AUTOPILOT = 2;
+    private static final int REMOTE_PORT = 8765;
+
+    private static final int HISTORY_MAX = 14;
+    private static final int SHOT_MAX_SIDE = 720;
+    private static final int SHOT_QUALITY = 62;
+    private static final int GRID = 12;
+
+    private static PilotController inst;
+
+    private final Context app;
+    private final Prefs prefs;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final OverlayManager overlay;
+    private final List<String> history = new ArrayList<>();
+    private final Runnable tickRunnable = this::step;
+
+    private int mode = OFF;
+    private boolean paused = true;
+    private String status = "Idle";
+    private String activePkg = null;
+    private int stepNo = 0;
+    private int noChangeRun = 0, errorRun = 0, parseFailRun = 0;
+    private int[] lastCells = null;
+    private int lastHistoryIdx = -1;
+    private Action pending = null;
+    private String note = null;
+    private int lastPromptTokens = 0, lastCompletionTokens = 0;
+
+    private RemoteServer remoteServer;
+    private int remotePort = 0;
+    private String remoteError = "";
+
+    private PilotController(Context ctx) {
+        this.app = ctx;
+        this.prefs = new Prefs(ctx);
+        this.overlay = new OverlayManager(ctx);
+        this.overlay.setCallbacks(this);
+        int saved = prefs.mode();
+        if (saved == COPILOT || saved == AUTOPILOT) {
+            h.postDelayed(() -> { if (mode == OFF) setMode(saved); }, 900);
+        }
+    }
+
+    public static synchronized PilotController get(Context ctx) {
+        if (inst == null) inst = new PilotController(ctx.getApplicationContext());
+        return inst;
+    }
+
+    // ---------------------------------------------------------------- public API
+
+    public int getMode() { return mode; }
+    public boolean isPaused() { return paused; }
+    public String getStatus() { return status; }
+    public int getStepNo() { return stepNo; }
+    public int getLastPromptTokens() { return lastPromptTokens; }
+    public int getLastCompletionTokens() { return lastCompletionTokens; }
+    public List<String> getHistory() { return new ArrayList<>(history); }
+
+    public void onServiceReady() {
+        if (mode != OFF && !paused) schedule(400);
+    }
+
+    public void setMode(int m) {
+        h.removeCallbacks(tickRunnable);
+        overlay.hideCard();
+        pending = null;
+        if (m != OFF && !android.provider.Settings.canDrawOverlays(app)) {
+            mode = OFF;
+            prefs.setMode(OFF);
+            status = "Allow \"display over other apps\" first";
+            return;
+        }
+        mode = m;
+        prefs.setMode(m);
+        if (m == OFF) {
+            paused = true;
+            overlay.hide();
+            setStatus("Off");
+            return;
+        }
+        resetSession();
+        paused = false;
+        overlay.show();
+        overlay.setMode(m);
+        overlay.setBubbleColor(m == AUTOPILOT ? OverlayManager.COLOR_AUTOPILOT : OverlayManager.COLOR_COPILOT);
+        setStatus(m == AUTOPILOT ? "Autopilot armed" : "Copilot armed");
+        schedule(120);
+    }
+
+    private void resetSession() {
+        history.clear();
+        stepNo = 0;
+        noChangeRun = 0;
+        errorRun = 0;
+        parseFailRun = 0;
+        lastCells = null;
+        lastHistoryIdx = -1;
+        pending = null;
+        note = null;
+        activePkg = null;
+    }
+
+    // ---------------------------------------------------------------- the loop
+
+    private void schedule(int ms) {
+        h.removeCallbacks(tickRunnable);
+        if (mode == OFF || paused) return;
+        h.postDelayed(tickRunnable, Math.max(0, ms));
+    }
+
+    private void setStatus(String s) {
+        status = s;
+        overlay.setStatus(s);
+    }
+
+    private void step() {
+        if (mode == OFF || paused) return;
+        final int task = prefs.task();
+        PilotService svc = PilotService.instance;
+        if (svc == null) {
+            setStatus("Accessibility service is not enabled");
+            overlay.setBubbleColor(OverlayManager.COLOR_PAUSED);
+            schedule(2000);
+            return;
+        }
+        if (!svc.screenInteractive()) {
+            setStatus("Waiting - screen is off or locked");
+            overlay.setBubbleColor(OverlayManager.COLOR_IDLE);
+            schedule(2000);
+            return;
+        }
+        int limit = prefs.maxSteps();
+        if (limit > 0 && stepNo >= limit) {
+            pauseWith("Step limit reached (" + stepNo + " steps). Resume to continue.");
+            return;
+        }
+        String pkg = svc.foregroundPackage();
+        if (pkg == null) {
+            setStatus(task == PromptBuilder.TASK_GAME ? "Waiting for a game to open…" : "Waiting for an app…");
+            schedule(1500);
+            return;
+        }
+        if (pkg.equals(app.getPackageName())) {
+            setStatus("PhonePilot is in front - switch back to the app or press Home");
+            overlay.setBubbleColor(OverlayManager.COLOR_IDLE);
+            schedule(1200);
+            return;
+        }
+        boolean blocked = prefs.isBlocked(pkg)
+                && !(task == PromptBuilder.TASK_CARE && Prefs.SETTINGS_PKG.equals(pkg));
+        boolean isGame = svc.isGame(pkg) || prefs.isExtraGame(pkg);
+        boolean allowed = !blocked && (task != PromptBuilder.TASK_GAME || isGame);
+        if (!allowed) {
+            if (activePkg != null) resetSession();
+            setStatus(blocked ? "Blocked app in front - waiting"
+                    : task == PromptBuilder.TASK_GAME ? "Waiting for a game to open…" : "Waiting for an app…");
+            overlay.setBubbleColor(OverlayManager.COLOR_IDLE);
+            schedule(1500);
+            return;
+        }
+        if (!pkg.equals(activePkg)) {
+            resetSession();
+            activePkg = pkg;
+        }
+        setStatus("Looking at the screen…");
+        overlay.setBubbleColor(OverlayManager.COLOR_WORK);
+        final PilotService fsvc = svc;
+        final boolean fIsGame = isGame;
+        fsvc.capture((bmp, code, err) -> onCapture(fsvc, task, pkg, fIsGame, bmp, code, err));
+    }
+
+    private void onCapture(PilotService svc, int task, String pkg, boolean isGame, Bitmap bmp, int code, String err) {
+        if (mode == OFF || paused) return;
+        if (code == PilotService.CAPTURE_INTERVAL_SHORT || "interval_short".equals(err)) {
+            schedule(350);
+            return;
+        }
+        if (bmp == null) {
+            errorRun++;
+            if (errorRun >= 3) {
+                pauseWith("Can't capture the screen (" + err + "). This app may block screenshots.");
+                return;
+            }
+            setStatus("Screen capture failed (" + err + ") - retrying");
+            schedule(700);
+            return;
+        }
+        errorRun = 0;
+        int shotW = bmp.getWidth(), shotH = bmp.getHeight();
+
+        int[] cells = screenCells(bmp);
+        if (lastCells != null) {
+            boolean changed = !screensSimilar(lastCells, cells);
+            if (changed) noChangeRun = 0; else noChangeRun++;
+            if (lastHistoryIdx >= 0 && lastHistoryIdx < history.size()) {
+                history.set(lastHistoryIdx, history.get(lastHistoryIdx) + (changed ? " — screen changed" : " — screen unchanged"));
+            }
+        }
+        lastCells = cells;
+
+        byte[] jpeg = encodeJpeg(bmp, SHOT_MAX_SIDE, SHOT_QUALITY);
+        bmp.recycle();
+        String ui = svc.uiText(650);
+
+        String sys = PromptBuilder.systemPrompt(task);
+        String us = PromptBuilder.userMessage(prefs.goal(task), stepNo + 1, shotW, shotH, pkg, isGame, ui, history, note, noChangeRun);
+        note = null;
+
+        setStatus("Thinking…");
+        final AgentClient.Config cfg = prefs.config();
+        io.execute(() -> {
+            AgentClient.Result r = AgentClient.act(cfg, sys, us, jpeg, true);
+            h.post(() -> onModel(r));
+        });
+    }
+
+    private void onModel(AgentClient.Result r) {
+        if (mode == OFF || paused) return;
+        if (!r.ok()) {
+            errorRun++;
+            setStatus("Model error: " + clip(r.error, 150));
+            overlay.setBubbleColor(OverlayManager.COLOR_PAUSED);
+            if (errorRun >= 3) {
+                pauseWith("Model keeps failing: " + clip(r.error, 180));
+                return;
+            }
+            schedule(1500);
+            return;
+        }
+        errorRun = 0;
+        lastPromptTokens = r.promptTokens;
+        lastCompletionTokens = r.completionTokens;
+
+        Action a;
+        try {
+            a = ActionParser.parse(r.content);
+        } catch (Exception e) {
+            parseFailRun++;
+            note = "Your previous reply was rejected (" + e.getMessage() + "). Reply with exactly one JSON object using only the documented actions.";
+            history.add("(step " + (stepNo + 1) + ": invalid reply rejected)");
+            trimHistory();
+            if (parseFailRun >= 3) {
+                pauseWith("The model keeps replying in an invalid format: " + clip(e.getMessage(), 120) + ". Use a vision model that follows JSON instructions.");
+                return;
+            }
+            schedule(200);
+            return;
+        }
+        parseFailRun = 0;
+        pending = a;
+
+        if (mode == COPILOT) {
+            overlay.setBubbleColor(OverlayManager.COLOR_COPILOT);
+            setStatus("Suggestion ready");
+            showActionDot(a);
+            StringBuilder body = new StringBuilder();
+            if (!a.thought.isEmpty()) body.append(a.thought);
+            if (!a.type.equals("done") && !a.type.equals("wait")) {
+                if (body.length() > 0) body.append('\n');
+                body.append("→ ").append(a.describe());
+            }
+            overlay.showCard("COPILOT · step " + (stepNo + 1), body.toString(), "Do it", "Skip");
+        } else {
+            execute(a);
+        }
+    }
+
+    private void showActionDot(Action a) {
+        if (!prefs.showDots() || !a.hasPoint()) return;
+        PilotService svc = PilotService.instance;
+        if (svc == null) return;
+        int[] sz = svc.screenSize();
+        overlay.tapDot((float) (a.x / 1000.0 * sz[0]), (float) (a.y / 1000.0 * sz[1]));
+    }
+
+    private void execute(Action a) {
+        PilotService svc = PilotService.instance;
+        if (svc == null) {
+            setStatus("Accessibility service lost");
+            schedule(1500);
+            return;
+        }
+        int[] sz = svc.screenSize();
+        int W = sz[0], H = sz[1];
+        stepNo++;
+        history.add("step " + stepNo + ": " + a.describe());
+        lastHistoryIdx = history.size() - 1;
+        trimHistory();
+        setStatus("Doing: " + a.describe());
+        overlay.setBubbleColor(mode == AUTOPILOT ? OverlayManager.COLOR_AUTOPILOT : OverlayManager.COLOR_COPILOT);
+        float x = (float) (a.x / 1000.0 * W), y = (float) (a.y / 1000.0 * H);
+        float x2 = (float) (a.x2 / 1000.0 * W), y2 = (float) (a.y2 / 1000.0 * H);
+
+        switch (a.type) {
+            case "tap":
+                if (prefs.showDots()) overlay.tapDot(x, y);
+                svc.tap(x, y, ok -> onActionDone(ok, "tap"));
+                break;
+            case "long_press":
+                if (prefs.showDots()) overlay.tapDot(x, y);
+                svc.longPress(x, y, ok -> onActionDone(ok, "long_press"));
+                break;
+            case "swipe":
+                if (prefs.showDots()) overlay.tapDot(x, y);
+                svc.swipe(x, y, x2, y2, ok -> onActionDone(ok, "swipe"));
+                break;
+            case "type":
+                onActionDone(svc.inputText(a.text), "type");
+                break;
+            case "key":
+                onActionDone(svc.key(a.key), "key");
+                break;
+            case "wait":
+                schedule((int) a.ms);
+                break;
+            case "done": {
+                String msg = a.message == null || a.message.isEmpty() ? "Task finished" : a.message;
+                pauseWith("Done: " + msg);
+                break;
+            }
+            default:
+                onActionDone(false, a.type);
+        }
+    }
+
+    private void onActionDone(boolean ok, String what) {
+        if (mode == OFF || paused) return;
+        if (ok) {
+            errorRun = 0;
+            schedule((what.equals("type") || what.equals("key") ? 350 : 150) + prefs.delayMs());
+        } else {
+            errorRun++;
+            if (lastHistoryIdx >= 0 && lastHistoryIdx < history.size()) {
+                history.set(lastHistoryIdx, history.get(lastHistoryIdx) + " — FAILED");
+            }
+            if (errorRun >= 4) {
+                pauseWith("Action \"" + what + "\" keeps failing (gesture rejected).");
+                return;
+            }
+            schedule(600);
+        }
+    }
+
+    private void pauseWith(String msg) {
+        paused = true;
+        h.removeCallbacks(tickRunnable);
+        pending = null;
+        setStatus(msg);
+        overlay.setBubbleColor(msg.startsWith("Done:") ? OverlayManager.COLOR_AUTOPILOT : OverlayManager.COLOR_PAUSED);
+        overlay.showCard(msg.startsWith("Done:") ? "DONE" : "PAUSED", msg, "Resume", "Stop");
+    }
+
+    private void resume() {
+        if (mode == OFF) return;
+        paused = false;
+        errorRun = 0;
+        parseFailRun = 0;
+        noChangeRun = 0;
+        pending = null;
+        note = null;
+        overlay.setBubbleColor(mode == AUTOPILOT ? OverlayManager.COLOR_AUTOPILOT : OverlayManager.COLOR_COPILOT);
+        setStatus("Resumed");
+        schedule(300);
+    }
+
+    private void trimHistory() {
+        while (history.size() > HISTORY_MAX) {
+            history.remove(0);
+            lastHistoryIdx--;
+        }
+        if (lastHistoryIdx < 0) lastHistoryIdx = -1;
+    }
+
+    // ---------------------------------------------------------------- overlay callbacks
+
+    @Override
+    public void onPickMode(int m) {
+        setMode(m);
+    }
+
+    @Override
+    public void onOpenApp() {
+        Intent i = new Intent(app, MainActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        app.startActivity(i);
+    }
+
+    @Override
+    public void onCardPrimary() {
+        if (mode == OFF) return;
+        if (!paused && pending == null) return;
+        overlay.hideCard();
+        if (paused) {
+            resume();
+            return;
+        }
+        Action a = pending;
+        pending = null;
+        execute(a);
+    }
+
+    @Override
+    public void onCardSecondary() {
+        if (mode == OFF) return;
+        if (!paused && pending == null) return;
+        overlay.hideCard();
+        if (paused) {
+            setMode(OFF);
+            return;
+        }
+        history.add("step " + (stepNo + 1) + ": user skipped suggestion " + pending.describe());
+        trimHistory();
+        note = "The user rejected your last suggestion. Propose a different action.";
+        pending = null;
+        schedule(120);
+    }
+
+    // ---------------------------------------------------------------- remote control (LAN browser / iPhone PWA)
+
+    public String remoteUrl() {
+        if (remoteServer == null || !remoteServer.isRunning()) return null;
+        String ip = RemoteServer.lanIp();
+        if (ip == null) ip = "127.0.0.1";
+        return "http://" + ip + ":" + remotePort + "/?k=" + prefs.remoteToken();
+    }
+
+    public String remoteError() { return remoteError; }
+
+    public boolean startRemote() {
+        if (remoteServer != null && remoteServer.isRunning()) return true;
+        try {
+            remoteError = "";
+            remoteServer = new RemoteServer(REMOTE_PORT, prefs.remoteToken(), readAsset("remote.html"), bridge);
+            remotePort = remoteServer.start();
+            prefs.setRemoteEnabled(true);
+            return true;
+        } catch (Exception e) {
+            remoteError = e.getClass().getSimpleName() + ": " + e.getMessage();
+            remoteServer = null;
+            return false;
+        }
+    }
+
+    public void stopRemote() {
+        if (remoteServer != null) {
+            remoteServer.stop();
+            remoteServer = null;
+        }
+        prefs.setRemoteEnabled(false);
+    }
+
+    private String readAsset(String name) {
+        try (InputStream is = app.getAssets().open(name)) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return "<html><body><h1>PhonePilot remote</h1><p>UI asset missing.</p></body></html>";
+        }
+    }
+
+    private final RemoteServer.Bridge bridge = new RemoteServer.Bridge() {
+        @Override
+        public String stateJson() {
+            return onMainSync(PilotController.this::buildStateJson);
+        }
+
+        @Override
+        public void command(String cmd, String body) {
+            h.post(() -> handleRemoteCommand(cmd, body));
+        }
+    };
+
+    private String onMainSync(Supplier<String> supplier) {
+        if (Looper.myLooper() == Looper.getMainLooper()) return supplier.get();
+        final String[] out = new String[1];
+        CountDownLatch latch = new CountDownLatch(1);
+        h.post(() -> {
+            try { out[0] = supplier.get(); } finally { latch.countDown(); }
+        });
+        try { latch.await(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+        return out[0] == null ? "{}" : out[0];
+    }
+
+    private String buildStateJson() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("mode", mode);
+        m.put("paused", paused);
+        m.put("status", status);
+        m.put("step", stepNo);
+        int task = prefs.task();
+        m.put("task", task);
+        m.put("goal", prefs.goal(task));
+        String awaiting = null;
+        if (paused && mode != OFF) awaiting = "paused";
+        else if (pending != null && mode == COPILOT) awaiting = "suggestion";
+        m.put("awaiting", awaiting);
+        m.put("thought", pending == null ? "" : pending.thought);
+        m.put("action", pending == null ? "" : pending.describe());
+        m.put("history", new ArrayList<>(history));
+        m.put("promptTokens", lastPromptTokens);
+        m.put("completionTokens", lastCompletionTokens);
+        long[] st = Storage.info();
+        m.put("freeBytes", st[0]);
+        m.put("totalBytes", st[1]);
+        m.put("freeText", Fmt.bytes(st[0]));
+        m.put("totalText", Fmt.bytes(st[1]));
+        m.put("remote", remoteUrl());
+        return MiniJson.stringify(m);
+    }
+
+    private void handleRemoteCommand(String cmd, String body) {
+        try {
+            if ("mode".equals(cmd)) {
+                Map<?, ?> m = (Map<?, ?>) MiniJson.parse(body);
+                Object v = m.get("mode");
+                if (v instanceof Number) {
+                    int mm = ((Number) v).intValue();
+                    if (mm >= OFF && mm <= AUTOPILOT) setMode(mm);
+                }
+            } else if ("goal".equals(cmd)) {
+                Map<?, ?> m = (Map<?, ?>) MiniJson.parse(body);
+                int task = prefs.task();
+                Object t = m.get("task");
+                if (t instanceof Number) task = ((Number) t).intValue();
+                if (task < 0 || task > 2) task = PromptBuilder.TASK_GAME;
+                Object g = m.get("goal");
+                prefs.setTask(task);
+                if (g != null) prefs.setGoal(task, String.valueOf(g));
+                if (mode != OFF) setMode(mode);
+            } else if ("card".equals(cmd)) {
+                Map<?, ?> m = (Map<?, ?>) MiniJson.parse(body);
+                String choice = String.valueOf(m.get("choice"));
+                if ("primary".equals(choice)) onCardPrimary();
+                else if ("secondary".equals(choice)) onCardSecondary();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    // ---------------------------------------------------------------- image helpers
+
+    private static byte[] encodeJpeg(Bitmap bmp, int maxSide, int quality) {
+        int w = bmp.getWidth(), h = bmp.getHeight();
+        float scale = Math.min(1f, maxSide / (float) Math.max(w, h));
+        Bitmap src = bmp;
+        if (scale < 1f) {
+            src = Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
+        }
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        src.compress(Bitmap.CompressFormat.JPEG, quality, bos);
+        if (src != bmp) src.recycle();
+        return bos.toByteArray();
+    }
+
+    private static int[] screenCells(Bitmap bmp) {
+        Bitmap s = Bitmap.createScaledBitmap(bmp, GRID, GRID, true);
+        int[] out = new int[GRID * GRID];
+        for (int y = 0; y < GRID; y++) {
+            for (int x = 0; x < GRID; x++) {
+                int c = s.getPixel(x, y);
+                int r = (c >> 16) & 0xff, g = (c >> 8) & 0xff, b = c & 0xff;
+                out[y * GRID + x] = (r * 3 + g * 6 + b) / 10;
+            }
+        }
+        if (s != bmp) s.recycle();
+        return out;
+    }
+
+    private static boolean screensSimilar(int[] a, int[] b) {
+        if (a == null || b == null || a.length != b.length) return false;
+        int diff = 0;
+        for (int i = 0; i < a.length; i++) diff += Math.abs(a[i] - b[i]);
+        return diff / (double) a.length < 1.5;
+    }
+
+    private static String clip(String s, int n) {
+        if (s == null) return "";
+        s = s.replace('\n', ' ').trim();
+        return s.length() <= n ? s : s.substring(0, n) + "…";
+    }
+}

@@ -1,0 +1,293 @@
+package com.phonepilot.agent;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.List;
+
+public class MainActivity extends Activity {
+    private static final String[] PROVIDER_NAMES = {
+            "OpenAI (gpt-4o-mini)",
+            "Google Gemini (gemini-2.5-flash)",
+            "OpenRouter (google/gemini-2.5-flash)",
+            "Custom (any OpenAI-compatible vision model)"
+    };
+    private static final String[][] PRESETS = {
+            {"https://api.openai.com/v1", "gpt-4o-mini"},
+            {"https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"},
+            {"https://openrouter.ai/api/v1", "google/gemini-2.5-flash"},
+            {null, null}
+    };
+    private static final String[] TASK_NAMES = {
+            "Play the game I open",
+            "Phone assistant - my goal in any app",
+            "Phone care - clean & free space"
+    };
+
+    private Prefs prefs;
+    private EditText etBase, etModel, etKey, etGoal, etGames, etBlocked, etMaxSteps, etDelay;
+    private CheckBox cbDots, cbRemote;
+    private TextView tvPerms, tvStatus, tvHistory, tvStorage, tvRemote;
+    private Button btnCopilot, btnAutopilot, btnOff;
+    private Spinner spProvider, spTask;
+
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Runnable refresh = new Runnable() {
+        @Override public void run() {
+            refreshUi();
+            h.postDelayed(this, 700);
+        }
+    };
+    private boolean spinnerReady = false;
+    private int initialProvider = 3;
+    private boolean taskReady = false;
+    private boolean remoteReady = false;
+    private int currentTask = 0;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+        prefs = new Prefs(this);
+
+        etBase = findViewById(R.id.etBase);
+        etModel = findViewById(R.id.etModel);
+        etKey = findViewById(R.id.etKey);
+        etGoal = findViewById(R.id.etGoal);
+        etGames = findViewById(R.id.etGames);
+        etBlocked = findViewById(R.id.etBlocked);
+        etMaxSteps = findViewById(R.id.etMaxSteps);
+        etDelay = findViewById(R.id.etDelay);
+        cbDots = findViewById(R.id.cbDots);
+        cbRemote = findViewById(R.id.cbRemote);
+        tvPerms = findViewById(R.id.tvPerms);
+        tvStatus = findViewById(R.id.tvStatus);
+        tvHistory = findViewById(R.id.tvHistory);
+        tvStorage = findViewById(R.id.tvStorage);
+        tvRemote = findViewById(R.id.tvRemote);
+        btnCopilot = findViewById(R.id.btnCopilot);
+        btnAutopilot = findViewById(R.id.btnAutopilot);
+        btnOff = findViewById(R.id.btnOff);
+        spProvider = findViewById(R.id.spProvider);
+        spTask = findViewById(R.id.spTask);
+
+        ArrayAdapter<String> taskAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, TASK_NAMES);
+        taskAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spTask.setAdapter(taskAdapter);
+
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, PROVIDER_NAMES);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spProvider.setAdapter(adapter);
+        spProvider.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (!spinnerReady || position == initialProvider) return;
+                String[] p = PRESETS[position];
+                if (p[0] != null) {
+                    etBase.setText(p[0]);
+                    etModel.setText(p[1]);
+                    initialProvider = position;
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+
+        load();
+
+        spTask.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (!taskReady || position == currentTask) return;
+                prefs.setGoal(currentTask, text(etGoal));
+                currentTask = position;
+                prefs.setTask(currentTask);
+                etGoal.setText(prefs.goal(currentTask));
+                Toast.makeText(MainActivity.this, TASK_NAMES[currentTask], Toast.LENGTH_SHORT).show();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+
+        cbRemote.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!remoteReady) return;
+            if (isChecked) {
+                if (!PilotController.get(this).startRemote()) {
+                    Toast.makeText(this, "Remote failed: " + PilotController.get(this).remoteError(), Toast.LENGTH_LONG).show();
+                }
+            } else {
+                PilotController.get(this).stopRemote();
+            }
+            refreshUi();
+        });
+
+        findViewById(R.id.btnAccessibility).setOnClickListener(v ->
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+
+        findViewById(R.id.btnOverlay).setOnClickListener(v -> {
+            if (!Settings.canDrawOverlays(this)) {
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+            }
+        });
+
+        findViewById(R.id.btnSave).setOnClickListener(v -> {
+            save();
+            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
+        });
+
+        btnCopilot.setOnClickListener(v -> startMode(PilotController.COPILOT));
+        btnAutopilot.setOnClickListener(v -> startMode(PilotController.AUTOPILOT));
+        btnOff.setOnClickListener(v -> PilotController.get(this).setMode(PilotController.OFF));
+    }
+
+    private void load() {
+        etBase.setText(prefs.baseUrl());
+        etModel.setText(prefs.model());
+        etKey.setText(prefs.apiKey());
+        etGames.setText(prefs.extraGames());
+        etBlocked.setText(prefs.blocked());
+        etMaxSteps.setText(String.valueOf(prefs.maxSteps()));
+        etDelay.setText(String.valueOf(prefs.delayMs()));
+        cbDots.setChecked(prefs.showDots());
+
+        currentTask = Math.max(0, Math.min(2, prefs.task()));
+        spTask.setSelection(currentTask);
+        taskReady = true;
+        etGoal.setText(prefs.goal(currentTask));
+
+        int sel = 3;
+        for (int i = 0; i < PRESETS.length - 1; i++) {
+            if (PRESETS[i][0].equalsIgnoreCase(prefs.baseUrl().trim())) sel = i;
+        }
+        initialProvider = sel;
+        spProvider.setSelection(sel);
+        spinnerReady = true;
+
+        cbRemote.setChecked(prefs.remoteEnabled());
+        remoteReady = true;
+    }
+
+    private void save() {
+        prefs.setBaseUrl(text(etBase));
+        prefs.setModel(text(etModel));
+        prefs.setApiKey(text(etKey));
+        prefs.setGoal(currentTask, text(etGoal));
+        prefs.setTask(currentTask);
+        prefs.setExtraGames(text(etGames));
+        prefs.setBlocked(text(etBlocked));
+        prefs.setShowDots(cbDots.isChecked());
+        prefs.setMaxSteps(parseInt(text(etMaxSteps), 0));
+        prefs.setDelayMs(parseInt(text(etDelay), 700));
+    }
+
+    private void startMode(int mode) {
+        save();
+        if (PilotService.instance == null) {
+            Toast.makeText(this, "Step 1: enable the Accessibility service first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Step 2: allow display over other apps first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        PilotController c = PilotController.get(this);
+        c.setMode(mode);
+        if (currentTask == PromptBuilder.TASK_CARE && mode != PilotController.OFF) {
+            try {
+                startActivity(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS));
+            } catch (Exception ignored) {}
+        }
+        Toast.makeText(this, mode == PilotController.AUTOPILOT ? "Autopilot on - it plays until you press Stop" : "Copilot on - it suggests, you approve", Toast.LENGTH_SHORT).show();
+        moveTaskToBack(true);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        PilotController c = PilotController.get(this);
+        if (prefs.remoteEnabled() && c.remoteUrl() == null) c.startRemote();
+        h.post(refresh);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        h.removeCallbacks(refresh);
+    }
+
+    private void refreshUi() {
+        boolean acc = PilotService.instance != null;
+        boolean ov = Settings.canDrawOverlays(this);
+        tvPerms.setText((acc ? "✓ Accessibility service: ON" : "✗ Accessibility service: OFF - tap 1")
+                + "\n" + (ov ? "✓ Display over other apps: ON" : "✗ Display over other apps: OFF - tap 2"));
+
+        PilotController c = PilotController.get(this);
+        int mode = c.getMode();
+        tvStatus.setText("Mode: " + modeName(mode) + (c.isPaused() && mode != PilotController.OFF ? " (paused)" : "")
+                + "\nStatus: " + c.getStatus()
+                + "\nSteps: " + c.getStepNo()
+                + "   Last tokens: " + c.getLastPromptTokens() + " in / " + c.getLastCompletionTokens() + " out");
+
+        long[] st = Storage.info();
+        if (st[1] > 0) {
+            int usedPct = (int) Math.round(100.0 * (st[1] - st[0]) / st[1]);
+            tvStorage.setText("Free: " + Fmt.bytes(st[0]) + " of " + Fmt.bytes(st[1]) + "  (" + usedPct + "% used)");
+        } else {
+            tvStorage.setText("Storage info unavailable");
+        }
+
+        String url = c.remoteUrl();
+        if (url != null) {
+            tvRemote.setText("Open this on your iPhone (same Wi-Fi) and Add to Home Screen:\n" + url);
+        } else if (!c.remoteError().isEmpty()) {
+            tvRemote.setText("Remote error: " + c.remoteError());
+        } else {
+            tvRemote.setText("Remote off");
+        }
+
+        List<String> hist = c.getHistory();
+        if (hist.isEmpty()) {
+            tvHistory.setText("No actions yet.");
+        } else {
+            StringBuilder sb = new StringBuilder();
+            for (String line : hist) sb.append(line).append('\n');
+            tvHistory.setText(sb.toString().trim());
+        }
+        tint(btnCopilot, mode == PilotController.COPILOT);
+        tint(btnAutopilot, mode == PilotController.AUTOPILOT);
+        tint(btnOff, mode == PilotController.OFF);
+    }
+
+    private void tint(Button b, boolean on) {
+        float density = getResources().getDisplayMetrics().density;
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(8 * density);
+        g.setColor(on ? (b == btnAutopilot ? 0xFF27AE60 : b == btnCopilot ? 0xFF2F80ED : 0xFF6B7280) : Color.TRANSPARENT);
+        g.setStroke(Math.round(density), 0x55FFFFFF);
+        b.setBackground(g);
+    }
+
+    private static String modeName(int m) {
+        return m == PilotController.COPILOT ? "Copilot" : m == PilotController.AUTOPILOT ? "Autopilot" : "Off";
+    }
+
+    private static String text(EditText e) {
+        return e.getText() == null ? "" : e.getText().toString().trim();
+    }
+
+    private static int parseInt(String s, int def) {
+        try { return Integer.parseInt(s.trim()); } catch (Exception e) { return def; }
+    }
+}
