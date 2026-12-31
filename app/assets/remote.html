@@ -164,8 +164,8 @@
     $('dot').className = 'dot on';
     $('link').textContent = 'LINKED \u2713 \u00b7 live \u00b7 ' + (s.status || '');
     var names = ['Off', 'Copilot', 'Autopilot'];
-    $('status').textContent = names[s.mode] + (s.paused && s.mode ? ' (paused)' : '') + '\n' + s.status;
-    $('meta').textContent = 'Step ' + s.step + ' · tokens ' + s.promptTokens + '+' + s.completionTokens;
+    $('status').textContent = (names[s.mode] || 'Phone state') + (s.paused && s.mode ? ' (paused)' : '') + '\n' + (s.status || 'Dan is here - waiting for an instruction.');
+    $('meta').textContent = 'Step ' + (s.step || 0) + ' / tokens ' + (s.promptTokens >= 0 ? s.promptTokens : '-') + '+' + (s.completionTokens >= 0 ? s.completionTokens : '-') + (s._phoneAgeMs !== undefined ? ' / phone updated ' + Math.round(s._phoneAgeMs / 1000) + 's ago' : '');
     ['m0','m1','m2'].forEach(function (id, i) { $(id).style.opacity = (i === s.mode) ? 1 : 0.55; });
 
     var aw = $('aw');
@@ -198,7 +198,7 @@
     }
 
     var used = s.totalBytes ? (s.totalBytes - s.freeBytes) / s.totalBytes : 0;
-    $('storage').textContent = s.freeText + ' free of ' + s.totalText + (s.totalBytes ? '  (' + Math.round(used * 100) + '% used)' : '');
+    $('storage').textContent = (s.freeText || '-') + ' free of ' + (s.totalText || '-') + (s.totalBytes ? '  (' + Math.round(used * 100) + '% used)' : '');
     $('storageBar').style.width = Math.round(used * 100) + '%';
 
     if (s.replySeq !== undefined && s.replySeq !== lastReplySeq) {
@@ -273,7 +273,7 @@
           } else if (tries >= 8 || (s && (s.status === 'denied' || s.status === 'expired'))) {
             clearInterval(pairTimer); pairing = null;
             if (token) return;
-            $('linkErr').textContent = 'Still waiting for your phone??? In the PhonePilot app press "Link my iPhone - automatic" (or tell Dan: connect my iPhone). Retrying???';
+            $('linkErr').textContent = 'Still waiting for your phone??? In the PhonePilot app press "Link my iPhone - automatic" (or tell Dan: connect my iPhone). Retrying???. If this stays like this, update the app: dan.kafbuilder.net/app.apk';
             setTimeout(function () { if (!token && !pairing) startPair(false, false); }, 10000);
           }
         }).catch(function () {});
