@@ -90,7 +90,11 @@ public class MainActivity extends Activity {
         prefs = new Prefs(this);
 
         try {
-            ((TextView) findViewById(R.id.tvVer)).setText("Dan - PhonePilot " + BuildInfo.VERSION + "  -  built " + BuildInfo.BUILT);
+            TextView ver = findViewById(R.id.tvVer);
+            ver.setText("PhonePilot " + BuildInfo.VERSION + "\nbuilt " + BuildInfo.BUILT + "\ntap to update");
+            ver.setOnClickListener(v -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://dan.kafbuilder.net/app.apk"))); } catch (Exception ignored) {}
+            });
         } catch (Throwable ignored) {}
         etBase = findViewById(R.id.etBase);
         etModel = findViewById(R.id.etModel);

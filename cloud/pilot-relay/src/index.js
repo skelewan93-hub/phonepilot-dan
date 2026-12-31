@@ -122,6 +122,10 @@ export default {
         },
       });
     }
+    if (path === "/version") {
+      const apkBytes = APK_B64 ? Math.floor(atob(APK_B64).length) : 0;
+      return json({ console: "3", apkBytes: apkBytes, updated: "2026-12-31", pages: { console: "/", apk: "/app.apk" } });
+    }
     if (path === "/health") return json({ ok: true, service: "phonepilot-relay" });
     if (!path.startsWith("/api/")) return new Response("Not found", { status: 404 });
 
