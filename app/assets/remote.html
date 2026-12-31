@@ -86,6 +86,7 @@
 
 <div class="card">
   <div class="label">Talk to Dan</div>
+  <ul id="chatLog" style="max-height:200px;overflow-y:auto;margin:0 0 8px 0"></ul>
   <textarea id="talkText" style="min-height:52px" placeholder="Say: play Candy Crush / open Gmail / clean my phone / trade for me / stop"></textarea>
   <div class="row">
     <button id="mic" class="blue">Speak</button>
@@ -121,7 +122,7 @@
   var params = new URLSearchParams(location.search);
   var token = params.get('k') || localStorage.getItem('pilot_k') || '';
   if (params.get('k')) localStorage.setItem('pilot_k', token);
-  var goalDirty = false, task = -1, goalLoaded = false, lastReplySeq = 0;
+  var goalDirty = false, task = -1, goalLoaded = false, lastReplySeq = 0, lastChatLen = -1;
 
   function $(id) { return document.getElementById(id); }
 
@@ -183,6 +184,20 @@
         try {
           if (window.speechSynthesis) { window.speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(s.reply); u.lang = 'en-US'; window.speechSynthesis.speak(u); }
         } catch (e) {}
+      }
+    }
+    if (s.chat && s.chat.length !== lastChatLen) {
+      lastChatLen = s.chat.length;
+      var cl = $('chatLog');
+      if (cl) {
+        cl.innerHTML = '';
+        s.chat.forEach(function (line) {
+          var li = document.createElement('li');
+          li.textContent = line;
+          li.style.color = (line.indexOf('You:') === 0) ? '#93c5fd' : '#a7f3d0';
+          cl.appendChild(li);
+        });
+        cl.scrollTop = cl.scrollHeight;
       }
     }
     var ul = $('history');

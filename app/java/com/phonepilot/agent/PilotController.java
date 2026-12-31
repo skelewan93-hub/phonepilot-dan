@@ -66,6 +66,7 @@ public final class PilotController implements OverlayManager.Callbacks {
     private String playTargetPkg = null;
     private String lastReply = "";
     private int replySeq = 0;
+    private final java.util.List<String> chat = new java.util.ArrayList<>();
     private TextToSpeech tts;
     private boolean ttsReady = false;
 
@@ -113,6 +114,12 @@ public final class PilotController implements OverlayManager.Callbacks {
     public List<String> getHistory() { return new ArrayList<>(history); }
     public String getLastReply() { return lastReply; }
     public int getReplySeq() { return replySeq; }
+    public java.util.List<String> getChat() { return new java.util.ArrayList<>(chat); }
+    private void addChat(String line) {
+        if (line == null) return;
+        chat.add(line);
+        while (chat.size() > 40) chat.remove(0);
+    }
     // ---------------------------------------------------------------- talk (voice / chat)
     private String runNativeClean() {
         if (!Cleaner.hasAllFilesAccess(app)) {
@@ -138,6 +145,7 @@ public final class PilotController implements OverlayManager.Callbacks {
         if (text == null || text.trim().isEmpty()) return;
         lastReply = text.trim();
         replySeq++;
+        addChat("Dan: " + lastReply);
         overlay.setStatus(lastReply);
         speak(lastReply);
     }
@@ -150,6 +158,7 @@ public final class PilotController implements OverlayManager.Callbacks {
     /** Handles something the owner said or typed: "play Candy Crush", "open Gmail", "clean my phone", "stop", or small talk. */
     public void talk(String text) {
         if (text == null || text.trim().isEmpty()) return;
+        addChat("You: " + text.trim());
         final CommandRouter.Command c = CommandRouter.route(text);
         final PilotService svc = PilotService.instance;
         switch (c.type) {
@@ -898,6 +907,7 @@ public final class PilotController implements OverlayManager.Callbacks {
         m.put("remote", remoteUrl());
         m.put("reply", lastReply);
         m.put("replySeq", replySeq);
+        m.put("chat", new java.util.ArrayList<>(chat));
         return MiniJson.stringify(m);
     }
 

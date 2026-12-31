@@ -551,8 +551,17 @@ public class MainActivity extends Activity {
 
         String mem = prefs.memory().trim();
         tvMemory.setText(mem.isEmpty() ? "(empty - the agent will learn as it works)" : mem);
-        String rep = c.getLastReply();
-        tvReply.setText(rep.isEmpty() ? "Dan: (tap Speak or type a command)" : "Dan: " + rep);
+        java.util.List<String> chat = c.getChat();
+        if (chat.isEmpty()) {
+            tvReply.setText("Dan: (tap Speak or type a message - your chat with Dan appears here)");
+        } else {
+            StringBuilder cb = new StringBuilder();
+            for (int i = Math.max(0, chat.size() - 8); i < chat.size(); i++) {
+                if (cb.length() > 0) cb.append('\n');
+                cb.append(chat.get(i));
+            }
+            tvReply.setText(cb.toString());
+        }
         List<String> hist = c.getHistory();
         if (hist.isEmpty()) {
             tvHistory.setText("No actions yet.");
