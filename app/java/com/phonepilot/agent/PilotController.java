@@ -112,6 +112,26 @@ public final class PilotController implements OverlayManager.Callbacks {
     public String getLastReply() { return lastReply; }
     public int getReplySeq() { return replySeq; }
     // ---------------------------------------------------------------- talk (voice / chat)
+    private String runNativeClean() {
+        if (!Cleaner.hasAllFilesAccess(app)) {
+            return "I need the 'All files access' permission first: open PhonePilot, tap 'Allow all files access', then ask again.";
+        }
+        Cleaner.Report r = Cleaner.scan(20000);
+        long freed = Cleaner.delete(Cleaner.allRemovable(r));
+        return Cleaner.summary(r) + " Freed " + Fmt.bytes(freed) + ".";
+    }
+    private String runSecuritySummary() {
+        SecurityScan.Report r = SecurityScan.scan(app);
+        StringBuilder sb = new StringBuilder(SecurityScan.summary(r));
+        int n = 0;
+        for (SecurityScan.Finding f : r.findings) {
+            if (f.level >= 2 || f.accessibility) {
+                sb.append(" ").append(f.label).append(": ").append(f.reasons.get(0)).append(".");
+                if (++n >= 3) break;
+            }
+        }
+        return sb.toString();
+    }
     private void reply(String text) {
         if (text == null || text.trim().isEmpty()) return;
         lastReply = text.trim();
@@ -171,6 +191,14 @@ public final class PilotController implements OverlayManager.Callbacks {
                         : "Autopilot is on. I will play until you tell me to stop.");
                 return;
             case CommandRouter.TYPE_GOAL: {
+                if (c.task == PromptBuilder.TASK_CARE && (c.text == null || c.text.isEmpty())) {
+                    reply("Scanning and cleaning your filesΓÇª");
+                    io.execute(() -> {
+                        String s = runNativeClean();
+                        h.post(() -> reply(s));
+                    });
+                    return;
+                }
                 int task = c.task >= 0 ? c.task : PromptBuilder.TASK_PHONE;
                 prefs.setTask(task);
                 prefs.setGoal(task, c.text.isEmpty() ? Prefs.defaultGoal(task) : c.text);
@@ -179,6 +207,17 @@ public final class PilotController implements OverlayManager.Callbacks {
                 return;
             }
             default: {
+                String low = c.text.toLowerCase(java.util.Locale.ROOT);
+                if (low.contains("virus") || low.contains("malware") || low.contains("spyware") || low.contains("spy app")
+                        || low.contains("security scan") || low.contains("scan my phone") || low.contains("hacked")
+                        || low.contains("antivirus")) {
+                    reply("Scanning your appsΓÇª");
+                    io.execute(() -> {
+                        String s = runSecuritySummary();
+                        h.post(() -> reply(s));
+                    });
+                    return;
+                }
                 final String sys = CommandRouter.chatSystemPrompt(prefs.owner(), prefs.memoryForPrompt(1200), status, mode);
                 final String us = "The owner says: \"" + c.text + "\"";
                 final AgentClient.Config cfg = prefs.config();

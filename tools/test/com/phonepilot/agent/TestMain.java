@@ -23,6 +23,7 @@ public final class TestMain {
         testPrompt();
         testFmt();
         testRouter();
+        testSecurity();
         testRemote();
         testClient();
         System.out.println("ALL TESTS PASSED (" + passed + " checks)");
@@ -238,6 +239,69 @@ public final class TestMain {
         check(empty.contains("(no goal given"), "empty goal placeholder");
     }
 
+    // ------------------------------------------------------------------ SecurityRules + VtClient (cleaner / antivirus)
+    private static void testSecurity() {
+        // stalkerware family names
+        check(SecurityRules.isSpyFamilyName("com.mSpy.tracker"), "mspy flagged");
+        check(SecurityRules.isSpyFamilyName("KidsGuard Pro"), "kidsguard flagged");
+        check(SecurityRules.isSpyFamilyName("com.flexispy.android"), "flexispy flagged");
+        check(!SecurityRules.isSpyFamilyName("com.king.candycrushsaga"), "normal game not flagged");
+        check(!SecurityRules.isSpyFamilyName("Spyro Reignited"), "spyro game not flagged by family words");
+        check(SecurityRules.isSuspiciousPackageName("com.example.stealth.cam"), "stealth package flagged");
+        // risk levels
+        String[] smsNet = {"android.permission.RECEIVE_SMS", "android.permission.INTERNET"};
+        checkEq(SecurityRules.riskLevel("com.normal.app", "Notes", true, new String[]{"android.permission.INTERNET"}), 0, "normal app low");
+        check(SecurityRules.riskLevel("com.unknown.src", "Thing", false, smsNet) >= 1, "unknown source + sms/net medium");
+        checkEq(SecurityRules.riskLevel("com.mspy.clone", "Sync", true, new String[]{"android.permission.INTERNET"}), 2, "spy family high");
+        String[] all = {"android.permission.RECEIVE_SMS", "android.permission.RECORD_AUDIO",
+                "android.permission.READ_CONTACTS", "android.permission.INTERNET"};
+        check(SecurityRules.riskLevel("com.weird.thing", "X", false, all) >= 1, "full combo raised");
+        checkEq(SecurityRules.levelName(2), "HIGH", "level names");
+        checkEq(SecurityRules.levelName(0), "low", "low name");
+        // junk / broken / healthy files
+        check(SecurityRules.isJunkName("install.tmp"), "tmp junk");
+        check(SecurityRules.isJunkName("something.log"), "log junk");
+        check(SecurityRules.isJunkName("report.part"), "partial download junk");
+        check(SecurityRules.isJunkName("~$mydoc.docx"), "office lock junk");
+        check(SecurityRules.isJunkName("download.crdownload"), "chrome partial junk");
+        check(!SecurityRules.isJunkName("holiday.jpg"), "photo is not junk");
+        checkEq(SecurityRules.classify("empty.txt", 0, new byte[0]), "junk", "zero-byte is junk");
+        byte[] jpg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0, 0, 0};
+        checkEq(SecurityRules.classify("photo.jpg", 100, jpg), "", "real jpeg ok");
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+        checkEq(SecurityRules.classify("pic.png", 100, png), "", "real png ok");
+        checkEq(SecurityRules.classify("broken.jpg", 100, new byte[]{1, 2, 3, 4}), "broken", "bad jpeg magic is broken");
+        checkEq(SecurityRules.classify("broken.png", 100, jpg), "broken", "png with jpeg bytes is broken");
+        checkEq(SecurityRules.classify("doc.pdf", 100, "%PDF-1.7".getBytes()), "", "pdf ok");
+        checkEq(SecurityRules.classify("doc.pdf", 100, "hello".getBytes()), "broken", "bad pdf broken");
+        checkEq(SecurityRules.classify("app.apk", 100, new byte[]{'P', 'K', 3, 4, 0, 0}), "", "apk zip ok");
+        checkEq(SecurityRules.classify("app.apk", 100, new byte[]{0, 0, 0, 0}), "broken", "truncated apk broken");
+        byte[] mp4 = {0, 0, 0, 24, 'f', 't', 'y', 'p'};
+        checkEq(SecurityRules.classify("clip.mp4", 100, mp4), "", "mp4 ok");
+        checkEq(SecurityRules.classify("clip.mp4", 100, new byte[]{1, 2, 3, 4, 5, 6, 7, 8}), "broken", "bad mp4 broken");
+        checkEq(SecurityRules.classify("notes.txt", 100, new byte[]{'h', 'i'}), "", "txt never junk");
+        // VirusTotal verdict parsing
+        String clean = "{\"data\":{\"attributes\":{\"last_analysis_stats\":{\"malicious\":0,\"suspicious\":0,\"harmless\":60,\"undetected\":10},\"last_analysis_results\":{}}}}";
+        VtClient.Verdict v = VtClient.parseResponse(200, clean);
+        check(v.found && v.ok() && v.clean(), "clean vt verdict");
+        check(v.summary().startsWith("clean 0/70"), "clean summary: " + v.summary());
+        String bad = "{\"data\":{\"attributes\":{\"last_analysis_stats\":{\"malicious\":12,\"suspicious\":1,\"harmless\":50,\"undetected\":7},\"last_analysis_results\":{\"A\":{\"category\":\"malicious\",\"result\":\"Trojan.AndroidSpy\"},\"B\":{\"category\":\"harmless\"}}}}}";
+        v = VtClient.parseResponse(200, bad);
+        check(v.found && v.malicious == 12 && !v.clean(), "malicious counts");
+        checkEq(v.name, "Trojan.AndroidSpy", "detection name");
+        check(v.summary().startsWith("DETECTED 12/70"), "detected summary: " + v.summary());
+        v = VtClient.parseResponse(404, "{\"error\":{\"code\":\"NotFoundError\"}}");
+        check(v.ok() && !v.found, "404 -> unknown file, not an error");
+        check(v.summary().contains("unknown"), "unknown summary");
+        v = VtClient.parseResponse(429, "{\"error\":{\"code\":\"QuotaExceededError\"}}");
+        check(!v.ok() && v.error.contains("429"), "rate limit is an error");
+        v = VtClient.parseResponse(200, "not json");
+        check(!v.ok(), "garbage response is an error");
+        v = VtClient.lookup("", "a".repeat(64), 5);
+        check(!v.ok() && v.error.contains("no VirusTotal API key"), "missing key reported");
+        v = VtClient.lookup("key", "not-a-hash", 5);
+        check(!v.ok() && v.error.contains("bad sha256"), "bad hash rejected");
+    }
     // ------------------------------------------------------------------ CommandRouter (voice / chat commands)
     private static void testRouter() {
         CommandRouter.Command c = CommandRouter.route("play Candy Crush");

@@ -129,6 +129,9 @@ public final class Prefs {
     public boolean cloudEnabled() { return sp.getBoolean("cloud_enabled", false); }
     public void setCloudEnabled(boolean v) { sp.edit().putBoolean("cloud_enabled", v).apply(); }
     /** Private link code for the hosted relay (12 chars, generated once on this phone). */
+    /** Optional VirusTotal API key (virustotal.com, free) used by the app security check. */
+    public String vtKey() { return sp.getString("vt_key", ""); }
+    public void setVtKey(String v) { sp.edit().putString("vt_key", v.trim()).apply(); }
     public String cloudToken() {
         String t = sp.getString("cloud_token", "");
         if (t.isEmpty()) {

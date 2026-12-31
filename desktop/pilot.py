@@ -1382,6 +1382,48 @@ def load_config(path=None):
     return cfg
 
 
+def diagnose(cfg):
+    """Explains why the desktop agent might not work: config, brain ping, screen, browser, iPhone, memory."""
+    print("PhonePilot diagnose")
+    print("  python :", sys.version.split()[0], sys.platform)
+    print("  config : base=%s model=%s effort=%s key=%s" % (
+        cfg.get("base_url"), cfg.get("model"), cfg.get("reasoning_effort"),
+        "present (%d chars)" % len(cfg.get("api_key", "")) if cfg.get("api_key") else "MISSING -> put it in pilot.json or set OPENAI_API_KEY"))
+    print("  goal   :", (cfg.get("goal") or "")[:90])
+    print("  mode   :", cfg.get("mode"), "| backend:", cfg.get("backend"))
+    if IS_WINDOWS:
+        try:
+            enable_dpi_awareness()
+            w, h = screen_size()
+            cw, ch, bgra = capture_screen()
+            print("  screen : OK %dx%d (captured %d bytes)" % (w, h, len(bgra)))
+        except Exception as e:
+            print("  screen : FAILED -", e)
+    else:
+        print("  screen : not Windows (use --backend browser or run in a real desktop session)")
+    if browser_tool is not None:
+        print("  chrome :", browser_tool.find_browser() or "not found (browser backend unavailable)")
+    if iphone_tool is not None:
+        url = cfg.get("iphone_url") or iphone_tool.DEFAULT_URL
+        try:
+            iphone_tool.WDA(url).status()
+            print("  iphone : WebDriverAgent READY at", url)
+        except Exception as e:
+            print("  iphone : not connected at %s (%s)" % (url, str(e)[:70]))
+    if cfg.get("api_key"):
+        res = llm_act(cfg, "You are a connectivity test.", "Reply with the single word OK.", None, json_mode=False)
+        if res.ok:
+            print("  brain  : OK ->", repr(res.content[:80]), "(prompt tokens %s, completion %s)" % (res.prompt_tokens, res.completion_tokens))
+        else:
+            print("  brain  : FAILED -", res.error)
+    mp = cfg.get("memory_file") or default_memory_path()
+    print("  memory :", mp, "(%d notes)" % len(load_memory(mp).splitlines()) if load_memory(mp) else "(empty)")
+    print("  docs   :", cfg.get("docs_dir") or (docs_tool.DEFAULT_DOCS_DIR if docs_tool else "n/a"))
+    print("  email  :", cfg.get("email_address") or "not configured")
+    print("If brain=OK and screen=OK, run:  python desktop\\pilot.py --backend screen --mode copilot --steps 3")
+    return 0
+
+
 def selftest():
     """Checks screen capture + input plumbing without clicking anywhere."""
     ok = True
@@ -1449,10 +1491,19 @@ def main(argv=None):
     ap.add_argument("--max-tokens", type=int, help="max completion tokens per turn (default 1200)")
     ap.add_argument("--dry-run", action="store_true", help="think and print actions but never touch mouse/keyboard")
     ap.add_argument("--selftest", action="store_true", help="check screen capture and input plumbing, then exit")
+    ap.add_argument("--diagnose", action="store_true",
+                    help="explain what is not working: API key, model ping, screen capture, browser, iPhone, memory")
     a = ap.parse_args(argv)
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
     if a.selftest:
         return selftest()
+    if a.diagnose:
+        return diagnose(load_config(a.config))
 
     cfg = load_config(a.config)
     for key, val in (("goal", a.goal), ("mode", a.mode), ("delay", a.delay), ("max_side", a.max_side),

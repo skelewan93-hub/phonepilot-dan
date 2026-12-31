@@ -48,6 +48,8 @@ public class MainActivity extends Activity {
     private static final int REQ_VOICE = 41;
     private EditText etTalk;
     private TextView tvReply;
+    private EditText etVtKey;
+    private TextView tvCareReport;
     private EditText etBase, etModel, etKey, etEffort, etGoal, etWebUrl, etOwner, etGames, etBlocked, etMaxSteps, etDelay;
     private CheckBox cbDots, cbRemote, cbCloud;
     private TextView tvPerms, tvStatus, tvHistory, tvStorage, tvRemote, tvMemory, tvCloud;
@@ -84,6 +86,12 @@ public class MainActivity extends Activity {
         tvMemory = findViewById(R.id.tvMemory);
         etTalk = findViewById(R.id.etTalk);
         tvReply = findViewById(R.id.tvReply);
+        etVtKey = findViewById(R.id.etVtKey);
+        tvCareReport = findViewById(R.id.tvCareReport);
+        findViewById(R.id.btnStorageScan).setOnClickListener(v -> scanStorage());
+        findViewById(R.id.btnCleanNow).setOnClickListener(v -> cleanNow());
+        findViewById(R.id.btnSecScan).setOnClickListener(v -> securityScan());
+        findViewById(R.id.btnVtScan).setOnClickListener(v -> vtCheck());
         findViewById(R.id.btnTalk).setOnClickListener(v -> sendTalk(text(etTalk)));
         findViewById(R.id.btnVoice).setOnClickListener(v -> startVoice());
         etGames = findViewById(R.id.etGames);
@@ -181,6 +189,87 @@ public class MainActivity extends Activity {
         });
     }
 
+    // ---------------------------------------------------------------- phone cleaner & security
+    private void runBg(String first, java.util.concurrent.Callable<String> job) {
+        tvCareReport.setText(first);
+        new Thread(() -> {
+            String out;
+            try { out = job.call(); } catch (Throwable t) { out = "Failed: " + t; }
+            final String o = out;
+            runOnUiThread(() -> tvCareReport.setText(o));
+        }).start();
+    }
+    private void scanStorage() {
+        if (!Cleaner.hasAllFilesAccess(this)) {
+            runBg("", () -> "Grant 'All files access' to let PhonePilot scan and clean your files, then tap Scan again.");
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                Toast.makeText(this, "Grant 'All files access' in Android settings", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        runBg("Scanning filesΓÇª", () -> {
+            Cleaner.Report r = Cleaner.scan(20000);
+            StringBuilder sb = new StringBuilder(Cleaner.summary(r));
+            int n = 0;
+            for (Cleaner.Item it : Cleaner.allRemovable(r)) {
+                if (n++ >= 8) { sb.append("\nΓÇª"); break; }
+                sb.append("\n  [").append(it.kind).append("] ").append(it.file.getName()).append("  ").append(Fmt.bytes(it.size));
+            }
+            return sb.toString();
+        });
+    }
+    private void cleanNow() {
+        if (!Cleaner.hasAllFilesAccess(this)) { scanStorage(); return; }
+        runBg("CleaningΓÇª", () -> {
+            Cleaner.Report r = Cleaner.scan(20000);
+            long freed = Cleaner.delete(Cleaner.allRemovable(r));
+            return Cleaner.summary(r) + "\nRemoved " + r.removableCount() + " files, freed " + Fmt.bytes(freed) + ".";
+        });
+    }
+    private void securityScan() {
+        runBg("Scanning appsΓÇª", () -> {
+            SecurityScan.Report r = SecurityScan.scan(this);
+            StringBuilder sb = new StringBuilder(SecurityScan.summary(r));
+            int n = 0;
+            for (SecurityScan.Finding f : r.findings) {
+                if (n++ >= 12) { sb.append("\nΓÇª ").append(r.findings.size() - 12).append(" more"); break; }
+                sb.append("\n").append(SecurityScan.describe(f));
+            }
+            return sb.toString();
+        });
+    }
+    private void vtCheck() {
+        String key = text(etVtKey);
+        if (key.isEmpty()) {
+            Toast.makeText(this, "Enter a VirusTotal API key first (free at virustotal.com)", Toast.LENGTH_LONG).show();
+            return;
+        }
+        prefs.setVtKey(key);
+        runBg("Checking flagged apps with VirusTotal (free API: about 4 lookups per minute)ΓÇª", () -> {
+            SecurityScan.Report r = SecurityScan.scan(this);
+            StringBuilder sb = new StringBuilder();
+            int checked = 0;
+            for (SecurityScan.Finding f : r.findings) {
+                if (f.apkPath.isEmpty()) continue;
+                if (checked > 0) Thread.sleep(15000);
+                String hash = Cleaner.sha256(new java.io.File(f.apkPath));
+                if (hash == null) continue;
+                VtClient.Verdict v = VtClient.lookup(key, hash, 20);
+                f.vt = v.summary();
+                checked++;
+                sb.append("[").append(SecurityRules.levelName(f.level)).append("] ").append(f.label).append(": ").append(f.vt).append("\n");
+                if (v.error != null && (v.error.contains("429") || v.error.toLowerCase().contains("quota"))) {
+                    sb.append("(VirusTotal free rate limit reached - try again later)\n");
+                    break;
+                }
+                if (checked >= 8) { sb.append("(stopped after 8 lookups)\n"); break; }
+            }
+            return checked == 0 ? "Nothing to check." : sb.toString();
+        });
+    }
     // ---------------------------------------------------------------- talk (voice + chat)
     private void sendTalk(String text) {
         if (text == null || text.trim().isEmpty()) return;
@@ -222,6 +311,7 @@ public class MainActivity extends Activity {
         etEffort.setText(prefs.reasoningEffort());
         etWebUrl.setText(prefs.webUrl());
         etOwner.setText(prefs.owner());
+        etVtKey.setText(prefs.vtKey());
         etGames.setText(prefs.extraGames());
         etBlocked.setText(prefs.blocked());
         etMaxSteps.setText(String.valueOf(prefs.maxSteps()));
@@ -256,6 +346,7 @@ public class MainActivity extends Activity {
         prefs.setTask(currentTask);
         prefs.setWebUrl(text(etWebUrl));
         prefs.setOwner(text(etOwner));
+        prefs.setVtKey(text(etVtKey));
         prefs.setExtraGames(text(etGames));
         prefs.setBlocked(text(etBlocked));
         prefs.setShowDots(cbDots.isChecked());

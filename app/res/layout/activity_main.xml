@@ -220,6 +220,58 @@
             android:layout_marginTop="4dp"
             android:textColor="#E5E7EB"
             android:textSize="13sp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+            <Button
+                android:id="@+id/btnStorageScan"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Scan storage" />
+            <Button
+                android:id="@+id/btnCleanNow"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Clean now" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <Button
+                android:id="@+id/btnSecScan"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Security scan" />
+            <Button
+                android:id="@+id/btnVtScan"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="VirusTotal check" />
+        </LinearLayout>
+        <EditText
+            android:id="@+id/etVtKey"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="VirusTotal API key (optional, free at virustotal.com)"
+            android:inputType="text"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#6B7280"
+            android:textSize="13sp" />
+        <TextView
+            android:id="@+id/tvCareReport"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="monospace"
+            android:textColor="#D1D5DB"
+            android:textSize="12sp" />
 
         <TextView
             android:layout_width="wrap_content"
