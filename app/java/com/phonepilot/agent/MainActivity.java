@@ -323,7 +323,8 @@ public class MainActivity extends Activity {
 
         String url = c.remoteUrl();
         if (url != null) {
-            tvRemote.setText("Open this on your iPhone (same Wi-Fi) and Add to Home Screen:\n" + url);
+            tvRemote.setText("Open this on your iPhone (same Wi-Fi) and Add to Home Screen:\n" + url
+                    + "\nOr type this link code in the iPhone console: " + prefs.remoteToken());
         } else if (!c.remoteError().isEmpty()) {
             tvRemote.setText("Remote error: " + c.remoteError());
         } else {

@@ -47,6 +47,16 @@
 <h1>PhonePilot</h1>
 <div class="sub"><span id="dot" class="dot"></span><span id="link">connecting…</span></div>
 
+<div id="linkCard" class="card hide" style="border-color:#b45309;background:#2a1d0e">
+  <div class="label" style="color:#fbbf24">Link this console to the phone</div>
+  <div class="status" style="font-size:13px">Type the 6-digit code shown in the PhonePilot app under "Remote control" (or open the link it prints).</div>
+  <div class="row">
+    <input id="linkCode" inputmode="numeric" maxlength="8" placeholder="6-digit code"
+           style="flex:1;background:#0f131a;color:#fff;border:1px solid #2c3442;border-radius:10px;padding:11px;font-size:17px;text-align:center;letter-spacing:2px">
+    <button id="linkBtn" class="blue" style="flex:1">Link</button>
+  </div>
+  <div id="linkErr" class="meta"></div>
+</div>
 <div id="install" class="card hide" style="border-color:#1d4ed8;background:#12203a">
   <div class="label" style="color:#93c5fd">Install on this iPhone</div>
   <div class="status" style="font-size:13px">Tap <b>Share</b> → <b>Add to Home Screen</b>. The PhonePilot icon then opens this console full-screen.</div>
@@ -180,10 +190,24 @@
   }
 
   function pollOnce() { api('/api/state').then(render).catch(function () {}); }
+  function showLinkCard(msg) {
+    $('linkCard').classList.remove('hide');
+    $('linkErr').textContent = msg || '';
+  }
+  $('linkBtn').onclick = function () {
+    var code = ($('linkCode').value || '').replace(/[^0-9a-zA-Z]/g, '');
+    if (code.length < 4) { $('linkErr').textContent = 'Enter the code shown in the PhonePilot app.'; return; }
+    token = code;
+    localStorage.setItem('pilot_k', token);
+    api('/api/state').then(function (s) {
+      if (s && s.mode !== undefined) { $('linkCard').classList.add('hide'); render(s); }
+      else $('linkErr').textContent = 'That code was not accepted - check the app.';
+    }).catch(function () { $('linkErr').textContent = 'Phone not reachable - same Wi-Fi?'; });
+  };
   function poll() {
     api('/api/state').then(function (s) {
-      if (s && s.mode !== undefined) render(s);
-      else $('link').textContent = 'token rejected - reopen the link from the phone app';
+      if (s && s.mode !== undefined) { $('linkCard').classList.add('hide'); render(s); }
+      else { $('link').textContent = 'not linked'; showLinkCard(token ? 'Code rejected - enter the current code from the app.' : ''); }
     }).catch(function () { $('dot').className = 'dot'; $('link').textContent = 'phone not reachable'; })
       .then(function () { setTimeout(poll, 1500); });
   }
