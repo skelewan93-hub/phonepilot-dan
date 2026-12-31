@@ -318,6 +318,18 @@ public final class TestMain {
         checkEq(c.app, "candy crush", "app before 'and play it'");
         check(c.play, "and play it => play");
         checkEq(c.mode, CommandRouter.MODE_COPILOT, "copilot mode");
+        // the agent is called Dan: the name works as a wake word
+        c = CommandRouter.route("Hey Dan, play candy crush");
+        checkEq(c.type, CommandRouter.TYPE_OPEN_APP, "dan wake word play");
+        checkEq(c.app, "candy crush", "dan wake word strips the name");
+        check(c.play, "dan play implies autopilot");
+        c = CommandRouter.route("Dan open gmail");
+        checkEq(c.type, CommandRouter.TYPE_OPEN_APP, "dan wake word open");
+        checkEq(c.app, "gmail", "dan open app name");
+        c = CommandRouter.route("Dan, reply to John's email");
+        checkEq(c.type, CommandRouter.TYPE_GOAL, "dan wake word goal");
+        check(CommandRouter.chatSystemPrompt("", "", "", 0).startsWith("You are Dan"), "chat brain is Dan");
+        checkEq(CommandRouter.parseChatReply("{\"say\":\"Hi\",\"goal\":\"\"}").say, "Hi", "chat reply still parsed");
         c = CommandRouter.route("Open Gmail");
         checkEq(c.type, CommandRouter.TYPE_OPEN_APP, "open gmail");
         checkEq(c.app, "gmail", "gmail app");
@@ -373,6 +385,23 @@ public final class TestMain {
         String chatSys = CommandRouter.chatSystemPrompt("", "", "Idle", CommandRouter.MODE_OFF);
         check(chatSys.contains("schoolwork"), "chat prompt covers schoolwork");
         check(chatSys.contains("proctored exam"), "chat prompt refuses proctored exams");
+        check(chatSys.contains("\"say\""), "chat prompt asks for JSON say/goal");
+        check(chatSys.contains("\"goal\""), "chat prompt has goal field");
+        check(chatSys.contains("Accessibility"), "chat prompt explains setup needs");
+        // chat reply parsing: JSON envelope or plain text fallback
+        CommandRouter.ChatReply cr = CommandRouter.parseChatReply("{\"say\":\"On it.\",\"goal\":\"Open Gmail and mark the invoice read\"}");
+        checkEq(cr.say, "On it.", "chat reply say");
+        checkEq(cr.goal, "Open Gmail and mark the invoice read", "chat reply goal");
+        cr = CommandRouter.parseChatReply("Sure, here you go: {\"say\":\"Hello!\",\"goal\":\"\"} done");
+        checkEq(cr.say, "Hello!", "chat reply with chatter around json");
+        checkEq(cr.goal, "", "empty goal means chat only");
+        cr = CommandRouter.parseChatReply("Just a plain spoken answer.");
+        checkEq(cr.say, "Just a plain spoken answer.", "plain text fallback");
+        checkEq(cr.goal, "", "plain text has no goal");
+        cr = CommandRouter.parseChatReply("{\"say\":\"\",\"goal\":\"Open Settings\"}");
+        checkEq(cr.goal, "Open Settings", "goal without say still parsed");
+        cr = CommandRouter.parseChatReply("");
+        checkEq(cr.say, "", "empty reply");
         c = CommandRouter.route("what are you doing right now?");
         checkEq(c.type, CommandRouter.TYPE_CHAT, "question is chat");
         c = CommandRouter.route("hello, how are you?");

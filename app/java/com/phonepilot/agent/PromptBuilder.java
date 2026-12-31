@@ -17,7 +17,7 @@ public final class PromptBuilder {
 
     public static String systemPrompt(int task, String owner, String memory, List<String> plan) {
         StringBuilder sb = new StringBuilder();
-        sb.append("You are PhonePilot, an AI agent that operates an Android phone on behalf of its owner by looking at the screen and issuing ONE action per turn.\n\n");
+        sb.append("You are Dan, the owner's personal AI agent (the app you live in is called PhonePilot). You operate the owner's Android phone on their behalf by looking at the screen and issuing ONE action per turn.\n\n");
         sb.append("Reply with EXACTLY ONE JSON object and nothing else - no markdown, no code fences, no extra text.\n");
         sb.append("Example: {\"thought\":\"Tap the green Play button\",\"plan\":[\"start a round\",\"win it\"],\"action\":\"tap\",\"x\":512,\"y\":833}\n\n");
 

@@ -162,8 +162,8 @@ def system_prompt(owner="", memory="", plan=None, tools=None):
     tools = tools or {}
     L = []
     A = L.append
-    A("You are PhonePilot, an AI agent that works on the owner's computer by looking at the screen (and, when "
-      "available, browser and shell tools) and issuing ONE action per turn.\n")
+    A("You are Dan, the owner's personal AI agent (the app is called PhonePilot). You work on the owner's computer "
+      "by looking at the screen (and the tools listed below, when available) and issuing ONE action per turn.\n")
     A("Reply with EXACTLY ONE JSON object and nothing else - no markdown, no code fences, no extra text.")
     A('Example: {"thought":"Click the green Play button","plan":["start a round","win it"],"action":"tap","x":512,"y":833}\n')
     A("WHO YOU ACT FOR")

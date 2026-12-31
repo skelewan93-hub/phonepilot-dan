@@ -68,6 +68,7 @@ public class MainActivity extends Activity {
     private boolean taskReady = false;
     private boolean remoteReady = false;
     private boolean cloudReady = false;
+    private boolean setupActive = false;
     private int currentTask = 0;
 
     @Override
@@ -148,6 +149,7 @@ public class MainActivity extends Activity {
         });
 
         findViewById(R.id.btnLinkIphone).setOnClickListener(v -> linkIphone());
+        findViewById(R.id.btnSetup).setOnClickListener(v -> { setupActive = true; runSetup(); });
         cbCloud.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (!cloudReady) return;
             PilotController c = PilotController.get(this);
@@ -190,6 +192,52 @@ public class MainActivity extends Activity {
         });
     }
 
+    // ---------------------------------------------------------------- setup assistant ("Set me up")
+    private void runSetup() {
+        save();
+        PilotController c = PilotController.get(this);
+        SetupAssistant.Step step = SetupAssistant.firstMissing(this, prefs);
+        String text = SetupAssistant.checklistText(this, prefs);
+        if (step == null) {
+            setupActive = false;
+            c.say("You are all set - everything is enabled. Just say play and the name of a game.");
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Dan is ready")
+                    .setMessage(text + "\n\nSay or type: \"play <game>\", \"clean my phone\", \"scan my phone\".")
+                    .setPositiveButton("Close", null)
+                    .show();
+            return;
+        }
+        c.say(step.what);
+        final SetupAssistant.Step target = step;
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this)
+                .setTitle("Set me up - " + step.title)
+                .setMessage(step.what + "\n\n" + step.how + "\n\n" + text)
+                .setPositiveButton(step.action == SetupAssistant.ACT_API_KEY ? "Enter API key" : "Open the setting",
+                        (d, w) -> {
+                            if (target.action == SetupAssistant.ACT_API_KEY) askApiKey();
+                            else SetupAssistant.openSetting(this, target);
+                        })
+                .setNeutralButton("Check again", (d, w) -> h.postDelayed(this::runSetup, 300))
+                .setNegativeButton("Close", (d, w) -> setupActive = false);
+        b.show();
+    }
+    private void askApiKey() {
+        final EditText input = new EditText(this);
+        input.setHint("Paste your DeepSeek API key");
+        input.setText(prefs.apiKey());
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("AI model key")
+                .setView(input)
+                .setPositiveButton("Save", (d, w) -> {
+                    String k = input.getText() == null ? "" : input.getText().toString().trim();
+                    prefs.setApiKey(k);
+                    etKey.setText(k);
+                    h.postDelayed(this::runSetup, 300);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
     // ---------------------------------------------------------------- one-tap iPhone linking
     /** One button: starts the private cloud relay + the LAN server, copies the link and offers to share it. */
     private void linkIphone() {
@@ -436,6 +484,13 @@ public class MainActivity extends Activity {
             intent.removeExtra("voice");
             h.postDelayed(this::startVoice, 250);
         }
+        if (intent != null && intent.getBooleanExtra("setup", false)) {
+            intent.removeExtra("setup");
+            setupActive = true;
+            h.postDelayed(this::runSetup, 350);
+        } else if (setupActive) {
+            h.postDelayed(this::runSetup, 450);
+        }
         h.post(refresh);
     }
 
@@ -485,7 +540,7 @@ public class MainActivity extends Activity {
         String mem = prefs.memory().trim();
         tvMemory.setText(mem.isEmpty() ? "(empty - the agent will learn as it works)" : mem);
         String rep = c.getLastReply();
-        tvReply.setText(rep.isEmpty() ? "PhonePilot: (tap Speak or type a command)" : "PhonePilot: " + rep);
+        tvReply.setText(rep.isEmpty() ? "Dan: (tap Speak or type a command)" : "Dan: " + rep);
         List<String> hist = c.getHistory();
         if (hist.isEmpty()) {
             tvHistory.setText("No actions yet.");

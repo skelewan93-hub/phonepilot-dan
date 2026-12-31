@@ -139,6 +139,8 @@ public final class PilotController implements OverlayManager.Callbacks {
         overlay.setStatus(lastReply);
         speak(lastReply);
     }
+    /** Speak + show a message (used by the setup assistant too). */
+    public void say(String text) { reply(text); }
     private void speak(String text) {
         if (!ttsReady || tts == null) return;
         try { tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pilot-" + replySeq); } catch (Throwable ignored) {}
@@ -208,6 +210,17 @@ public final class PilotController implements OverlayManager.Callbacks {
             }
             default: {
                 String low = c.text.toLowerCase(java.util.Locale.ROOT);
+                if (low.contains("set up") || low.contains("setup") || low.contains("set yourself") || low.contains("permission")
+                        || low.contains("what do you need") || low.contains("fix yourself") || low.contains("configure yourself")
+                        || low.contains("not working") || low.contains("help me start")) {
+                    reply(SetupAssistant.voiceSummary(app, prefs));
+                    overlay.hideCard();
+                    Intent i = new Intent(app, MainActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    i.putExtra("setup", true);
+                    app.startActivity(i);
+                    return;
+                }
                 if (low.contains("virus") || low.contains("malware") || low.contains("spyware") || low.contains("spy app")
                         || low.contains("security scan") || low.contains("scan my phone") || low.contains("hacked")
                         || low.contains("antivirus")) {
@@ -224,8 +237,17 @@ public final class PilotController implements OverlayManager.Callbacks {
                 io.execute(() -> {
                     AgentClient.Result r = AgentClient.act(cfg, sys, us, null, false);
                     h.post(() -> {
-                        if (r.ok()) reply(r.content);
-                        else reply("I couldn't reach my brain just now (" + clip(r.error, 80) + ").");
+                        if (!r.ok()) {
+                            reply("I couldn't reach my brain just now (" + clip(r.error, 80) + ").");
+                            return;
+                        }
+                        CommandRouter.ChatReply cr = CommandRouter.parseChatReply(r.content);
+                        reply(cr.say.isEmpty() ? "Okay." : cr.say);
+                        if (!cr.goal.isEmpty()) {
+                            prefs.setTask(PromptBuilder.TASK_PHONE);
+                            prefs.setGoal(PromptBuilder.TASK_PHONE, cr.goal);
+                            setMode(mode == COPILOT ? COPILOT : AUTOPILOT);
+                        }
                     });
                 });
             }

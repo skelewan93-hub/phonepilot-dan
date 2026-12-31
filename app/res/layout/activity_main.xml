@@ -40,6 +40,12 @@
             android:layout_marginTop="4dp"
             android:text="2. Allow display over other apps" />
 
+        <Button
+            android:id="@+id/btnSetup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Set me up - assistant" />
         <TextView
             android:id="@+id/tvPerms"
             android:layout_width="match_parent"

@@ -35,7 +35,7 @@ public final class CommandRouter {
     }
 
     private static final Pattern OPEN_RE = Pattern.compile(
-            "^(?:please\\s+|hey\\s+phonepilot[,]?\\s+|phonepilot[,]?\\s+)?"
+            "^(?:(?:please|hey)\\s+)?(?:(?:dan|phonepilot)[,]?\\s+)?"
           + "(open|launch|start|play|go\\s+to|switch\\s+to|run)\\s+(.+)$");
     private static final Pattern MODE_RE = Pattern.compile(
             "^(?:please\\s+)?(?:turn\\s+on\\s+|switch\\s+to\\s+|use\\s+|go\\s+|enable\\s+)?"
@@ -45,7 +45,7 @@ public final class CommandRouter {
     private static final Pattern STOP_RE = Pattern.compile(
             "^(?:please\\s+)?(stop|halt|cancel|quit|pause|off|shut\\s+up|stand\\s+down|enough|disable)(?:\\s+.*)?$");
     private static final Pattern GOAL_START_RE = Pattern.compile(
-            "^(?:please\\s+|hey\\s+phonepilot[,]?\\s+|phonepilot[,]?\\s+)?"
+            "^(?:(?:please|hey)\\s+)?(?:(?:dan|phonepilot)[,]?\\s+)?"
           + "(reply|respond|answer|send|write|email|mail|text|message|read|check|look|see|find|search|call|dial|"
           + "turn|set|enable|disable|remind|book|schedule|order|add|remove|delete|take|make|clean|free|clear|"
           + "screenshot|translate|summari[sz]e|tell\\s+me\\s+what).*$");
@@ -162,11 +162,42 @@ public final class CommandRouter {
         return c;
     }
 
+    /** What the chat brain answered: `say` is spoken/shown, `goal` (optional) is a phone task to run now. */
+    public static final class ChatReply {
+        public String say = "";
+        public String goal = "";
+    }
+    /** Parses the chat model reply: {"say":"...","goal":"..."} JSON, or plain text as a fallback. */
+    public static ChatReply parseChatReply(String content) {
+        ChatReply r = new ChatReply();
+        String s = content == null ? "" : content.trim();
+        if (s.isEmpty()) return r;
+        int a = s.indexOf('{'), b = s.lastIndexOf('}');
+        if (a >= 0 && b > a) {
+            try {
+                Object o = MiniJson.parse(s.substring(a, b + 1));
+                if (o instanceof java.util.Map) {
+                    java.util.Map<?, ?> m = (java.util.Map<?, ?>) o;
+                    Object say = m.get("say");
+                    Object goal = m.get("goal");
+                    r.say = say == null ? "" : String.valueOf(say).trim();
+                    r.goal = goal == null ? "" : String.valueOf(goal).trim();
+                    if (r.say.isEmpty() && r.goal.isEmpty()) r.say = s;
+                    return r;
+                }
+            } catch (Exception ignored) {}
+        }
+        r.say = s;
+        return r;
+    }
     /** System prompt for the talk-back LLM (no screenshot, short spoken answers). */
     public static String chatSystemPrompt(String owner, String memory, String status, int mode) {
         StringBuilder sb = new StringBuilder();
-        sb.append("You are PhonePilot, the owner's personal phone agent, talking with the owner by voice. ");
-        sb.append("Reply in 1-2 short spoken sentences (no lists, no markdown).\n");
+        sb.append("You are Dan, the owner's personal phone agent (app: PhonePilot), talking with the owner by voice. ");
+        sb.append("Reply ONLY with a JSON object: {\"say\":\"1-2 short spoken sentences\",\"goal\":\"\"}. ");
+        sb.append("`say` is what you speak (no lists, no markdown). `goal` is optional: if the owner asks you to DO something on the phone ");
+        sb.append("that needs you to control it (open apps, search, fill forms, change settings, play a game), put a short, concrete ");
+        sb.append("instruction for your phone agent in `goal` (e.g. \"Open Gmail and mark the invoice email as read\"); otherwise leave it empty.\n");
         sb.append("You can act on the phone: open apps and web links, play the game on screen in autopilot (plays alone until told to stop) ")
           .append("or copilot (suggests each move and waits for approval), answer and tidy emails, clean up storage, and carry out tasks in apps. ");
         sb.append("If the owner asks for something you can do, say briefly what you will do; they can say 'autopilot', 'copilot', 'stop', ");
@@ -178,6 +209,9 @@ public final class CommandRouter {
         sb.append("You can also help with schoolwork: for assignments, quizzes or essays explain the reasoning step by ")
           .append("step and give the full answer or draft (it is shown on screen as well as spoken). If the owner mentions a ")
           .append("timed or proctored exam, tell them you cannot sit that for them.\n");
+        sb.append("You can also explain PhonePilot setup: it needs Accessibility, display over other apps, and an AI key; ")
+          .append("'All files access' is optional for the cleaner. If something is missing, say what and that you will open the setting.\n");
+        sb.append("Example reply: {\"say\":\"On it - opening Gmail to mark that email as read.\",\"goal\":\"Open Gmail and mark the invoice email as read\"}\n");
         sb.append("Safety: never promise payments, never share credentials or personal data, never do anything illegal.");
         return sb.toString();
     }
