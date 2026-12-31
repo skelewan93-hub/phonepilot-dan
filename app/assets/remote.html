@@ -188,14 +188,15 @@
   }
 
   function pollOnce() { api('/api/state').then(render).catch(function () {}); }
-  var pairing = null, pairTimer = null;
+  var pairing = null, pairTimer = null, autoTried = false;
   function showLinkCard(msg) {
     $('linkCard').classList.remove('hide');
     $('linkErr').textContent = msg || '';
   }
-  $('linkBtn').onclick = function () {
+  $('linkBtn').onclick = function () { startPair(false); };
+  function startPair(auto) {
     if (pairing) return;
-    $('linkErr').textContent = 'Asking your phoneΓÇª';
+    $('linkErr').textContent = auto ? 'Connecting to your phoneΓÇª (tap "Link my iPhone - automatic" in the PhonePilot app)' : 'Asking your phoneΓÇª';
     api('/api/pair/request', {method: 'POST', body: '{}'}).then(function (r) {
       if (!r || !r.pid) { $('linkErr').textContent = 'The relay did not answer. Try again.'; return; }
       pairing = r.pid;
@@ -216,11 +217,18 @@
         }).catch(function () {});
       }, 1500);
     }).catch(function () { $('linkErr').textContent = 'Relay not reachable.'; });
-  };
+  }
   function poll() {
     api('/api/state').then(function (s) {
       if (s && s.mode !== undefined) { $('linkCard').classList.add('hide'); render(s); }
-      else { $('link').textContent = 'not linked'; showLinkCard(token ? 'This device was unlinked - press Link this device again.' : ''); }
+      else {
+        $('link').textContent = 'not linked';
+        showLinkCard(token ? 'This device was unlinked - press Link this device again.' : '');
+        if (!pairing && !autoTried) {          // try to connect by itself: succeeds while the phone's 3-min pairing window is open
+          autoTried = true;
+          startPair(true);
+        }
+      }
     }).catch(function () { $('dot').className = 'dot'; $('link').textContent = 'phone not reachable'; })
       .then(function () { setTimeout(poll, 1500); });
   }

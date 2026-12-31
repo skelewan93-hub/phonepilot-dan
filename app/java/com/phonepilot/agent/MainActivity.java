@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
             StringBuilder msg = new StringBuilder();
             msg.append("Open this link on your iPhone and tap Share > Add to Home Screen:\n\n").append(link);
             msg.append("\n\nIt is linked automatically - the code is inside the link. The link is copied to the clipboard.");
-            msg.append("\n\nNo code to type: on the iPhone you can also just open https://pilot.kafbuilder.net and press \"Link this device\" - accepted for the next 3 minutes.");
+            msg.append("\n\nNo code to type: on the iPhone just open https://pilot.kafbuilder.net - it connects by itself for the next 3 minutes (even from the Home Screen icon).");
             if (lan && local != null && cloud != null) msg.append("\n\nSame Wi-Fi fallback:\n").append(local);
             msg.append("\n\nKeep PhonePilot open (or playing) on this phone while you use the console.");
             final String shareLink = link;
