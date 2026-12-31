@@ -74,6 +74,7 @@ public final class PilotController implements OverlayManager.Callbacks {
     private String remoteError = "";
     private boolean cloudRunning = false;
     private long pairAutoUntil = 0;   // one-click pairing is accepted until this time (3 min after the link button)
+    private String linkedNote = "";   // "Linked <time>" after a console was paired
     private final Runnable cloudRunnable = this::cloudTick;
 
     private PilotController(Context ctx) {
@@ -694,6 +695,7 @@ public final class PilotController implements OverlayManager.Callbacks {
 
     // ---------------------------------------------------------------- cloud relay (https://pilot.kafbuilder.net, private link code)
     public boolean isCloudRunning() { return cloudRunning; }
+    public String getLinkedNote() { return linkedNote; }
     public String cloudLink() {
         if (!cloudRunning) return null;
         return prefs.cloudUrl() + "/?k=" + prefs.cloudToken();
@@ -805,7 +807,10 @@ public final class PilotController implements OverlayManager.Callbacks {
                     d.disconnect();
                     if (dc == 200) {
                         pairAutoUntil = 0;   // one console per window
-                        h.post(() -> reply("Linked: the new device is connected and can control me now."));
+                        h.post(() -> {
+                            linkedNote = "Linked \u2713 " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(new java.util.Date());
+                            reply("Linked: the new device is connected and can control me now.");
+                        });
                     }
                 }
             } catch (Throwable ignored) {}

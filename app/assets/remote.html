@@ -55,6 +55,10 @@
   </div>
   <div id="linkErr" class="meta"></div>
 </div>
+<div id="linkedBanner" class="card hide" style="border-color:#27ae60;background:#12321f">
+  <div class="status" style="color:#a7f3d0;font-weight:700">Linked &#10003; - this device can control Dan now. Try Copilot / Autopilot or say something.</div>
+</div>
+
 <div id="install" class="card hide" style="border-color:#1d4ed8;background:#12203a">
   <div class="label" style="color:#93c5fd">Install on this iPhone</div>
   <div class="status" style="font-size:13px">Tap <b>Share</b> → <b>Add to Home Screen</b>. The PhonePilot icon then opens this console full-screen.</div>
@@ -132,8 +136,8 @@
   }
 
   function render(s) {
-    $('dot').className = 'dot' + (s.mode ? ' on' : '');
-    $('link').textContent = (s.mode ? 'connected · ' : 'idle · ') + (s.remote || '');
+    $('dot').className = 'dot on';
+    $('link').textContent = 'LINKED \u2713 \u00b7 live \u00b7 ' + (s.status || '');
     var names = ['Off', 'Copilot', 'Autopilot'];
     $('status').textContent = names[s.mode] + (s.paused && s.mode ? ' (paused)' : '') + '\n' + s.status;
     $('meta').textContent = 'Step ' + s.step + ' · tokens ' + s.promptTokens + '+' + s.completionTokens;
@@ -209,6 +213,8 @@
             clearInterval(pairTimer); pairing = null;
             token = s.token; localStorage.setItem('pilot_k', token);
             $('linkCard').classList.add('hide');
+            $('linkedBanner').classList.remove('hide');
+            setTimeout(function () { $('linkedBanner').classList.add('hide'); }, 8000);
             pollOnce();
           } else if (tries > 40 || (s && (s.status === 'denied' || s.status === 'expired'))) {
             clearInterval(pairTimer); pairing = null;
@@ -220,7 +226,7 @@
   }
   function poll() {
     api('/api/state').then(function (s) {
-      if (s && s.mode !== undefined) { $('linkCard').classList.add('hide'); render(s); }
+      if (s && s.mode !== undefined) { $('linkCard').classList.add('hide'); $('linkedBanner').classList.add('hide'); render(s); }
       else {
         $('link').textContent = 'not linked';
         showLinkCard(token ? 'This device was unlinked - press Link this device again.' : '');
@@ -229,7 +235,7 @@
           startPair(true);
         }
       }
-    }).catch(function () { $('dot').className = 'dot'; $('link').textContent = 'phone not reachable'; })
+    }).catch(function () { $('dot').className = 'dot'; $('link').textContent = 'phone not reachable (is PhonePilot running?)'; })
       .then(function () { setTimeout(poll, 1500); });
   }
 

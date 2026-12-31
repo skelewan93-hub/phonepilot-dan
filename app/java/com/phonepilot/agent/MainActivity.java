@@ -534,7 +534,8 @@ public class MainActivity extends Activity {
 
         String cloud = c.cloudLink();
         if (cloud != null) {
-            tvCloud.setText("Cloud console (private link, works anywhere):\n" + cloud);
+            tvCloud.setText("Cloud console (private link, works anywhere):\n" + cloud
+                    + (c.getLinkedNote().isEmpty() ? "\n(no console linked yet)" : "\n" + c.getLinkedNote()));
         } else {
             tvCloud.setText("Cloud relay off");
         }
