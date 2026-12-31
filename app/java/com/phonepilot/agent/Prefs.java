@@ -129,7 +129,7 @@ public final class Prefs {
     public static final String DEFAULT_CLOUD_URL = "https://dan.kafbuilder.net";
     public String cloudUrl() { return sp.getString("cloud_url", DEFAULT_CLOUD_URL); }
     public void setCloudUrl(String v) { sp.edit().putString("cloud_url", v.trim()).apply(); }
-    public boolean cloudEnabled() { return sp.getBoolean("cloud_enabled", false); }
+    public boolean cloudEnabled() { return sp.getBoolean("cloud_enabled", true); }
     public void setCloudEnabled(boolean v) { sp.edit().putBoolean("cloud_enabled", v).apply(); }
     /** Private link code for the hosted relay (12 chars, generated once on this phone). */
     /** Optional VirusTotal API key (virustotal.com, free) used by the app security check. */

@@ -131,6 +131,17 @@ public class MainActivity extends Activity {
         cbRemote = findViewById(R.id.cbRemote);
         cbCloud = findViewById(R.id.cbCloud);
         tvCloud = findViewById(R.id.tvCloud);
+        tvCloud.setOnClickListener(v -> {
+            String link = PilotController.get(this).cloudLink();
+            if (link != null) {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link))); } catch (Exception ignored) {}
+            } else {
+                PilotController c = PilotController.get(this);
+                c.startCloud();
+                c.openPairingWindow();
+                Toast.makeText(this, "Cloud relay starting - tap again to open the console", Toast.LENGTH_SHORT).show();
+            }
+        });
         tvPerms = findViewById(R.id.tvPerms);
         tvStatus = findViewById(R.id.tvStatus);
         tvHistory = findViewById(R.id.tvHistory);
@@ -662,6 +673,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         PilotController c = PilotController.get(this);
+        if (prefs.cloudEnabled()) c.openPairingWindow();   // while this screen is in front a console may link itself
         if (prefs.remoteEnabled() && c.remoteUrl() == null) c.startRemote();
         Intent intent = getIntent();
         if (intent != null && intent.getBooleanExtra("voice", false)) {
@@ -721,7 +733,7 @@ public class MainActivity extends Activity {
 
         String cloud = c.cloudLink();
         if (cloud != null) {
-            tvCloud.setText("Cloud console (private link, works anywhere):\n" + cloud
+            tvCloud.setText("Cloud console - tap to open it (or open this link on the iPhone):\n" + cloud
                     + (c.getLinkedNote().isEmpty() ? "\n(no console linked yet)" : "\n" + c.getLinkedNote())
                     + (c.getCloudSyncNote().isEmpty() ? "" : "\n" + c.getCloudSyncNote()));
         } else {

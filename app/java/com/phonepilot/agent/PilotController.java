@@ -104,7 +104,10 @@ public final class PilotController implements OverlayManager.Callbacks {
         if (saved == COPILOT || saved == AUTOPILOT) {
             h.postDelayed(() -> { if (mode == OFF) setMode(saved); }, 900);
         }
-        if (prefs.cloudEnabled()) h.postDelayed(this::startCloud, 1400);
+        if (prefs.cloudEnabled()) {
+            pairAutoUntil = System.currentTimeMillis() + 120000L;   // opening the app = a 2-minute acceptance window
+            h.postDelayed(this::startCloud, 1400);
+        }
     }
 
     public static synchronized PilotController get(Context ctx) {
