@@ -427,6 +427,12 @@
             android:textSize="12sp"
             android:textStyle="bold" />
 
+        <Button
+            android:id="@+id/btnLinkIphone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Link my iPhone - automatic" />
         <CheckBox
             android:id="@+id/cbRemote"
             android:layout_width="match_parent"

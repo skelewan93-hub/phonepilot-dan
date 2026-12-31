@@ -147,6 +147,7 @@ public class MainActivity extends Activity {
             @Override public void onNothingSelected(AdapterView<?> parent) {}
         });
 
+        findViewById(R.id.btnLinkIphone).setOnClickListener(v -> linkIphone());
         cbCloud.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (!cloudReady) return;
             PilotController c = PilotController.get(this);
@@ -189,6 +190,48 @@ public class MainActivity extends Activity {
         });
     }
 
+    // ---------------------------------------------------------------- one-tap iPhone linking
+    /** One button: starts the private cloud relay + the LAN server, copies the link and offers to share it. */
+    private void linkIphone() {
+        save();
+        final PilotController c = PilotController.get(this);
+        c.startCloud();
+        boolean lan = c.startRemote();
+        h.postDelayed(() -> {
+            String cloud = c.cloudLink();
+            String local = c.remoteUrl();
+            String link = cloud != null ? cloud : (lan ? local : null);
+            if (link == null) {
+                Toast.makeText(this, "Could not start the relay: " + c.remoteError(), Toast.LENGTH_LONG).show();
+                return;
+            }
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("PhonePilot link", link));
+            } catch (Exception ignored) {}
+            StringBuilder msg = new StringBuilder();
+            msg.append("Open this link on your iPhone and tap Share > Add to Home Screen:\n\n").append(link);
+            msg.append("\n\nIt is linked automatically - the code is inside the link. The link is copied to the clipboard.");
+            if (lan && local != null && cloud != null) msg.append("\n\nSame Wi-Fi fallback:\n").append(local);
+            msg.append("\n\nKeep PhonePilot open (or playing) on this phone while you use the console.");
+            final String shareLink = link;
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Link your iPhone")
+                    .setMessage(msg.toString())
+                    .setPositiveButton("Share link", (d, w) -> {
+                        try {
+                            Intent s = new Intent(Intent.ACTION_SEND);
+                            s.setType("text/plain");
+                            s.putExtra(Intent.EXTRA_TEXT, shareLink);
+                            startActivity(Intent.createChooser(s, "Send the PhonePilot link to your iPhone"));
+                        } catch (Exception ignored) {}
+                    })
+                    .setNeutralButton("Copy", (d, w) -> Toast.makeText(this, "Link copied", Toast.LENGTH_SHORT).show())
+                    .setNegativeButton("Close", null)
+                    .show();
+            refreshUi();
+        }, 1200);
+    }
     // ---------------------------------------------------------------- phone cleaner & security
     private void runBg(String first, java.util.concurrent.Callable<String> job) {
         tvCareReport.setText(first);
