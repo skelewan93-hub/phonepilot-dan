@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
     };
 
     private Prefs prefs;
-    private EditText etBase, etModel, etKey, etGoal, etGames, etBlocked, etMaxSteps, etDelay;
+    private EditText etBase, etModel, etKey, etGoal, etWebUrl, etGames, etBlocked, etMaxSteps, etDelay;
     private CheckBox cbDots, cbRemote;
     private TextView tvPerms, tvStatus, tvHistory, tvStorage, tvRemote;
     private Button btnCopilot, btnAutopilot, btnOff;
@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
         etModel = findViewById(R.id.etModel);
         etKey = findViewById(R.id.etKey);
         etGoal = findViewById(R.id.etGoal);
+        etWebUrl = findViewById(R.id.etWebUrl);
         etGames = findViewById(R.id.etGames);
         etBlocked = findViewById(R.id.etBlocked);
         etMaxSteps = findViewById(R.id.etMaxSteps);
@@ -156,6 +157,7 @@ public class MainActivity extends Activity {
         etBase.setText(prefs.baseUrl());
         etModel.setText(prefs.model());
         etKey.setText(prefs.apiKey());
+        etWebUrl.setText(prefs.webUrl());
         etGames.setText(prefs.extraGames());
         etBlocked.setText(prefs.blocked());
         etMaxSteps.setText(String.valueOf(prefs.maxSteps()));
@@ -185,6 +187,7 @@ public class MainActivity extends Activity {
         prefs.setApiKey(text(etKey));
         prefs.setGoal(currentTask, text(etGoal));
         prefs.setTask(currentTask);
+        prefs.setWebUrl(text(etWebUrl));
         prefs.setExtraGames(text(etGames));
         prefs.setBlocked(text(etBlocked));
         prefs.setShowDots(cbDots.isChecked());
@@ -204,6 +207,14 @@ public class MainActivity extends Activity {
         }
         PilotController c = PilotController.get(this);
         c.setMode(mode);
+        String webUrl = prefs.webUrl();
+        if (currentTask == PromptBuilder.TASK_GAME && mode != PilotController.OFF && !webUrl.isEmpty()) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(Fmt.normalizeUrl(webUrl)));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception ignored) {}
+        }
         if (currentTask == PromptBuilder.TASK_CARE && mode != PilotController.OFF) {
             try {
                 startActivity(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS));

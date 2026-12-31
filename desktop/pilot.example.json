@@ -1,0 +1,12 @@
+{
+  "base_url": "https://api.openai.com/v1",
+  "model": "gpt-4o-mini",
+  "api_key": "",
+  "goal": "Play this game for me like a skilled player: keep progressing, claim rewards, skip ads when possible, never spend money. Keep going until I press F10.",
+  "mode": "autopilot",
+  "url": "",
+  "url_wait": 6,
+  "delay": 0.7,
+  "max_side": 1024,
+  "max_steps": 0
+}

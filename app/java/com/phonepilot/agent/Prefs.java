@@ -56,6 +56,10 @@ public final class Prefs {
     public String extraGames() { return sp.getString("extra_games", ""); }
     public void setExtraGames(String v) { sp.edit().putString("extra_games", v.trim()).apply(); }
 
+    /** Optional web-game link: opened in the browser and treated as part of the game task. */
+    public String webUrl() { return sp.getString("web_url", ""); }
+    public void setWebUrl(String v) { sp.edit().putString("web_url", v.trim()).apply(); }
+
     public String blocked() { return sp.getString("blocked", DEF_BLOCKED); }
     public void setBlocked(String v) { sp.edit().putString("blocked", v.trim()).apply(); }
 

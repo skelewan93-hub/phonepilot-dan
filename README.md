@@ -14,7 +14,7 @@ Installable APK: `dist/PhonePilot.apk` (rebuild with `build.ps1`).
 
 Three tasks (spinner in the app):
 
-1. **Play the game I open** – arms itself and waits; the moment a game comes to the foreground it starts playing; if you leave the game it pauses (no API calls) and resumes when you come back.
+1. **Play the game I open** – arms itself and waits; the moment a game comes to the foreground it starts playing; if you leave the game it pauses (no API calls) and resumes when you come back. Put a **web-game link** in the "Optional web-game link" field and the app opens that link in your browser and plays the page (browser games count as the game while a link is set).
 2. **Phone assistant** – your goal text in any app (e.g. "open Settings, turn on battery saver", "reply to the last WhatsApp from Mom").
 3. **Phone care – clean & free space** – opens Settings › Storage and drives the phone's own cleaner: junk/temporary files and **Clear cache** only. The prompt forbids deleting photos/videos/documents/messages/app data, uninstalling apps or buying anything. The app shows live internal storage (free / total / % used).
 
@@ -38,6 +38,27 @@ A floating **AI** bubble appears (drag it anywhere). Tap it to open the control 
 - Screen off or locked → waits. Foreground app left the allowed scope → waits (no LLM calls).
 - Settings are blocked by default too, except during the Phone care task where Settings is the thing being driven.
 
+## Laptop (Windows; logic works everywhere)
+
+`desktop/pilot.py` is the same agent for your laptop screen – **Python standard library only, no pip installs**:
+
+```powershell
+# check screen capture + input plumbing (never clicks anything)
+python desktop\pilot.py --selftest
+
+# autopilot: opens the web game link (optional) and plays until you press F10
+python desktop\pilot.py --mode autopilot --url "https://poki.com/g/basketball-stars"
+
+# copilot: prints each suggested move, press Enter to do it / s to skip / q to stop
+python desktop\pilot.py --mode copilot --goal "Play this game like a skilled player"
+```
+
+- Set the model either with flags (`--base-url`, `--model`, `--api-key`) or copy `desktop/pilot.example.json` to `desktop/pilot.json` and fill it in (`OPENAI_API_KEY` env var works too).
+- Loop: GDI screenshot → downscale to 1024 px → PNG → vision LLM (same JSON action contract) → real mouse/keyboard via `SendInput` (tap, long-press, drag, type, keys, Alt-Tab). Hotkeys: **F10 stop**, **F11 pause/resume**, Ctrl+C.
+- Same guard rails as Android: payment/password/install rules, no-effect-screen detection, pause after 3 model errors or 3 rejected replies, `done` stops with a message.
+- `--dry-run` thinks and prints actions without touching mouse/keyboard (also how it runs on macOS/Linux until an input backend is added).
+- Limits: captures the primary monitor only; games that grab the mouse with raw/exclusive DirectInput may ignore synthetic input; on Windows the desktop must be unlocked.
+
 ## iPhone / iOS
 
 Apple gives third-party apps no way to inject touches into other apps, read their screens, or draw over them, so an on-device "Autopilot" like the Android one **cannot exist on iOS** (no AccessibilityService equivalent, no coordinate tapping, ReplayKit only records). What is included instead is an **installable iPhone remote control** for the phone the agent runs on:
@@ -46,13 +67,20 @@ Apple gives third-party apps no way to inject touches into other apps, read thei
 - Open that URL on the iPhone (same Wi-Fi), then Share → **Add to Home Screen**. You now have a PhonePilot icon that shows live status, storage, history, and lets you switch Copilot/Autopilot/Stop, edit the goal/task and answer Do it/Skip from the iPhone.
 - The server is off by default, only listens on the LAN, and every `/api/*` call requires the token.
 
+The only way an iPhone itself can be driven automatically is from outside the app sandbox: a computer
+tethered to the iPhone running Apple's XCTest/WebDriverAgent (Appium) — needs a Mac with Xcode (or a PC with
+`pymobiledevice3`/`tidevice` and a signed WDA). That driver is not included here; the vision-LLM loop in
+`desktop/pilot.py` is the same one it would use.
+
 ## Build & test
 
 Needs JDK 11+ and an Android SDK with `platforms/android-33` + `build-tools/33.0.2` (no Gradle; `build.ps1` drives aapt2 → javac → d8 → zipalign → apksigner).
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build.ps1     # -> dist\PhonePilot.apk (signed with local debug.keystore)
-powershell -ExecutionPolicy Bypass -File tools\test.ps1 # JVM tests for the pure-Java core
+powershell -ExecutionPolicy Bypass -File build.ps1       # -> dist\PhonePilot.apk (signed with local debug.keystore)
+powershell -ExecutionPolicy Bypass -File tools\test.ps1   # 124 JVM checks for the pure-Java Android core
+python desktop\test_pilot.py                              # 29 unit tests for the laptop agent
+python desktop\pilot.py --selftest                        # live check: screen capture + input plumbing
 ```
 
 Code layout (`app/java/com/phonepilot/agent`):
@@ -63,7 +91,8 @@ Code layout (`app/java/com/phonepilot/agent`):
 - `AgentClient` – OpenAI-compatible `/chat/completions` client (image data-URL, JSON mode with automatic retry without `response_format`).
 - `PromptBuilder`, `ActionParser`, `Action`, `MiniJson`, `Fmt`, `RemoteServer` – pure Java, unit-tested on the desktop JVM.
 - `MainActivity`, `Prefs`, `Storage` – settings UI, SharedPreferences, StatFs.
-- `app/assets/remote.html` – the installable web remote console served by `RemoteServer`.
+- `app/assets/remote.html` – the installable web remote console served by `RemoteServer` (`app/assets/icon.png` is the iPhone home-screen icon).
+- `desktop/pilot.py` + `desktop/test_pilot.py` + `desktop/pilot.example.json` – the laptop agent (stdlib only).
 
 ## Known limits
 

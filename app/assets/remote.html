@@ -4,10 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="PhonePilot">
 <meta name="theme-color" content="#0f1115">
-<link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='38' fill='%231e88e5'/><path d='M68 44 L132 90 L68 136 Z' fill='white'/></svg>">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" sizes="180x180" href="icon.png">
+<link rel="icon" type="image/png" href="icon.png">
 <title>PhonePilot Remote</title>
 <style>
   :root { color-scheme: dark; }
@@ -43,6 +46,11 @@
 <body>
 <h1>PhonePilot</h1>
 <div class="sub"><span id="dot" class="dot"></span><span id="link">connecting…</span></div>
+
+<div id="install" class="card hide" style="border-color:#1d4ed8;background:#12203a">
+  <div class="label" style="color:#93c5fd">Install on this iPhone</div>
+  <div class="status" style="font-size:13px">Tap <b>Share</b> → <b>Add to Home Screen</b>. The PhonePilot icon then opens this console full-screen.</div>
+</div>
 
 <div id="aw" class="card hide">
   <div class="label" id="awLabel">Waiting for you</div>
@@ -94,6 +102,10 @@
   var goalDirty = false, task = -1, goalLoaded = false;
 
   function $(id) { return document.getElementById(id); }
+
+  var standalone = window.navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  if (!standalone) $('install').classList.remove('hide');
 
   function api(path, opts) {
     opts = opts || {};

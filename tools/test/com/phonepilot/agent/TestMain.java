@@ -143,6 +143,8 @@ public final class TestMain {
         check(game.contains("Never confirm a payment"), "system has payment guard");
         check(game.contains("a game is open in the foreground"), "game prompt mentions game");
         check(game.contains("the user stops you"), "game prompt plays until stopped");
+        check(game.contains("runs inside a web browser"), "game prompt covers browser games");
+        check(game.contains("ignore the browser tabs"), "game prompt ignores browser chrome");
         check(!phone.contains("a game is open in the foreground"), "phone prompt differs");
         check(phone.contains("user's goal"), "phone prompt has goal task");
         check(care.contains("free storage space"), "care prompt mentions storage");
@@ -178,6 +180,10 @@ public final class TestMain {
         checkEq(Fmt.bytes(1024L * 1024 * 1024 * 3 / 2), "1.5 GB", "1.5 GB");
         checkEq(Fmt.bytes(1024L * 1024 * 1024 * 100), "100 GB", "100 GB no decimals");
         checkEq(Fmt.bytes(-5), "0 B", "negative clamps");
+        checkEq(Fmt.normalizeUrl("poki.com/game"), "https://poki.com/game", "url adds scheme");
+        checkEq(Fmt.normalizeUrl("  http://x.test/a  "), "http://x.test/a", "url keeps scheme");
+        checkEq(Fmt.normalizeUrl(""), "", "url empty");
+        checkEq(Fmt.normalizeUrl(null), "", "url null");
     }
 
     // ------------------------------------------------------------------ RemoteServer
@@ -215,6 +221,14 @@ public final class TestMain {
             String[] r = http("GET", base + "/", null, null);
             checkEq(r[0], "200", "index status");
             check(r[1].contains("console"), "index serves html");
+
+            r = http("GET", base + "/icon.png", null, null);
+            checkEq(r[0], "404", "icon 404 before it is set");
+            srv.setIcon(new byte[]{(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10});
+            r = http("GET", base + "/icon.png", null, null);
+            checkEq(r[0], "200", "icon served without token");
+            r = http("GET", base + "/apple-touch-icon.png", null, null);
+            checkEq(r[0], "200", "apple-touch-icon alias served");
 
             r = http("GET", base + "/api/state", null, null);
             checkEq(r[0], "403", "state without token forbidden");

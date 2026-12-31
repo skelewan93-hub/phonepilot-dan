@@ -15,4 +15,13 @@ public final class Fmt {
         while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
         return String.format(Locale.US, v >= 100 ? "%.0f %s" : "%.1f %s", v, units[i]);
     }
+
+    /** Adds https:// to scheme-less links ("poki.com/x" -> "https://poki.com/x"). */
+    public static String normalizeUrl(String url) {
+        if (url == null) return "";
+        String u = url.trim();
+        if (u.isEmpty()) return "";
+        if (!u.contains("://")) u = "https://" + u;
+        return u;
+    }
 }

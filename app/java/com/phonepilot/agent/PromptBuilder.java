@@ -40,6 +40,7 @@ public final class PromptBuilder {
             sb.append("Make real progress (clear levels, win rounds, collect rewards, follow the on-screen objective), keep the game running, and avoid optional ads when you can skip or close them. ");
             sb.append("Decide from the game's own UI what progress looks like. Keep playing turn after turn - the user stops you. ");
             sb.append("Only reply \"done\" when the game is truly over (victory/defeat/game-over screen) or you are stuck after several genuinely different attempts.\n");
+            sb.append("If the game runs inside a web browser: stay in the page area, accept cookie/consent banners and dismiss \"open in app\" or sign-in popups, ignore the browser tabs and address bar, and do not navigate to other sites.\n");
         } else if (task == TASK_CARE) {
             sb.append("Your job: clean up the phone and free storage space, carefully. ");
             sb.append("Open Settings > Storage (or the built-in storage cleaner / \"Free up space\" / Files cleanup) and use the phone's own cleanup features: remove junk and temporary files, and clear cached data of apps that show large caches (Settings > Apps > <app> > Storage > Clear cache). ");

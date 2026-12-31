@@ -58,6 +58,8 @@ public final class PilotController implements OverlayManager.Callbacks {
     private Action pending = null;
     private String note = null;
     private int lastPromptTokens = 0, lastCompletionTokens = 0;
+    private String webPkgUrl = null;
+    private String webPkg = null;
 
     private RemoteServer remoteServer;
     private int remotePort = 0;
@@ -118,6 +120,23 @@ public final class PilotController implements OverlayManager.Callbacks {
         overlay.setBubbleColor(m == AUTOPILOT ? OverlayManager.COLOR_AUTOPILOT : OverlayManager.COLOR_COPILOT);
         setStatus(m == AUTOPILOT ? "Autopilot armed" : "Copilot armed");
         schedule(120);
+    }
+
+    /** Package that would open the configured web-game link (e.g. Chrome); null when no link is set. */
+    private boolean isWebGameBrowser(String pkg) {
+        String url = prefs.webUrl();
+        if (url == null || url.isEmpty()) return false;
+        if (!url.equals(webPkgUrl)) {
+            webPkgUrl = url;
+            webPkg = null;
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Fmt.normalizeUrl(url)));
+                android.content.pm.ResolveInfo ri = app.getPackageManager()
+                        .resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+                if (ri != null && ri.activityInfo != null) webPkg = ri.activityInfo.packageName;
+            } catch (Throwable ignored) {}
+        }
+        return webPkg != null && webPkg.equals(pkg);
     }
 
     private void resetSession() {
@@ -181,7 +200,8 @@ public final class PilotController implements OverlayManager.Callbacks {
         }
         boolean blocked = prefs.isBlocked(pkg)
                 && !(task == PromptBuilder.TASK_CARE && Prefs.SETTINGS_PKG.equals(pkg));
-        boolean isGame = svc.isGame(pkg) || prefs.isExtraGame(pkg);
+        boolean isGame = svc.isGame(pkg) || prefs.isExtraGame(pkg)
+                || (task == PromptBuilder.TASK_GAME && isWebGameBrowser(pkg));
         boolean allowed = !blocked && (task != PromptBuilder.TASK_GAME || isGame);
         if (!allowed) {
             if (activePkg != null) resetSession();
@@ -464,6 +484,7 @@ public final class PilotController implements OverlayManager.Callbacks {
         try {
             remoteError = "";
             remoteServer = new RemoteServer(REMOTE_PORT, prefs.remoteToken(), readAsset("remote.html"), bridge);
+            remoteServer.setIcon(readAssetBytes("icon.png"));
             remotePort = remoteServer.start();
             prefs.setRemoteEnabled(true);
             return true;
@@ -483,14 +504,20 @@ public final class PilotController implements OverlayManager.Callbacks {
     }
 
     private String readAsset(String name) {
+        byte[] b = readAssetBytes(name);
+        return b == null ? "<html><body><h1>PhonePilot remote</h1><p>UI asset missing.</p></body></html>"
+                : new String(b, StandardCharsets.UTF_8);
+    }
+
+    private byte[] readAssetBytes(String name) {
         try (InputStream is = app.getAssets().open(name)) {
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             int n;
             while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
-            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+            return bos.toByteArray();
         } catch (Exception e) {
-            return "<html><body><h1>PhonePilot remote</h1><p>UI asset missing.</p></body></html>";
+            return null;
         }
     }
 

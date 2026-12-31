@@ -75,11 +75,22 @@
             android:textColorHint="#6B7280"
             android:textSize="13sp" />
 
+        <EditText
+            android:id="@+id/etWebUrl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:hint="Optional web-game link, e.g. poki.com/game (opened in the browser for you)"
+            android:inputType="textUri"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#6B7280"
+            android:textSize="13sp" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Play game: the agent plays whichever game is on screen and keeps going until you stop it. Phone: does the goal above in any app. Clean: frees space using only caches and junk."
+            android:text="Play game: the agent plays whichever game is on screen (or the browser with your link) and keeps going until you stop it. Phone: does the goal above in any app. Clean: frees space using only caches and junk."
             android:textColor="#9CA3AF"
             android:textSize="11sp" />
 

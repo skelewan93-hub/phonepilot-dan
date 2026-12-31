@@ -35,6 +35,7 @@ public final class RemoteServer {
     private ServerSocket server;
     private volatile boolean running;
     private Thread thread;
+    private byte[] icon;
 
     public RemoteServer(int port, String token, String html, Bridge bridge) {
         this.port = port;
@@ -42,6 +43,9 @@ public final class RemoteServer {
         this.html = html == null ? "" : html;
         this.bridge = bridge;
     }
+
+    /** PNG used as the home-screen icon when the console is added to the iPhone home screen. */
+    public void setIcon(byte[] png) { this.icon = png; }
 
     public boolean isRunning() { return running; }
 
@@ -113,6 +117,11 @@ public final class RemoteServer {
             respond(out, 200, "text/html; charset=utf-8", html);
             return;
         }
+        if (path.equals("/icon.png") || path.equals("/apple-touch-icon.png")) {
+            if (icon != null && icon.length > 0) respondBytes(out, 200, "image/png", icon);
+            else respond(out, 404, "application/json", "{\"error\":\"no icon\"}");
+            return;
+        }
         String key = param(query, "k");
         if (key.isEmpty()) key = headerToken;
         if (!token.equals(key)) {
@@ -140,6 +149,10 @@ public final class RemoteServer {
 
     private static void respond(OutputStream out, int code, String type, String body) throws IOException {
         byte[] b = body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8);
+        respondBytes(out, code, type, b);
+    }
+
+    private static void respondBytes(OutputStream out, int code, String type, byte[] b) throws IOException {
         String status = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 403 ? "Forbidden"
                 : code == 404 ? "Not Found" : code == 405 ? "Method Not Allowed" : "Error";
         String head = "HTTP/1.1 " + code + " " + status + "\r\n"
