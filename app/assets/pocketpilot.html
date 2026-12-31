@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script data-forge-sdk>
+(function(){
+  var BASE = "https://kafbuilder.net" + "/api/run/" + "55f50943-b295-48fe-9007-d2b13d166c13";
+  var ORIGIN = "https://kafbuilder.net" || (function(){ try { return new URL(location.href).origin; } catch (e) { return ""; } })();
+  async function req(method, path, body){
+    var opts = { method: method, headers: {} };
+    if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    var r = await fetch(BASE + path, opts);
+    var data = null; try { data = await r.json(); } catch (e) {}
+    if (!r.ok) { throw new Error((data && data.detail && (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail))) || ("Request failed: " + r.status)); }
+    return data;
+  }
+  function c(n){ return "/db/" + encodeURIComponent(n); }
+  window.db = {
+    list: function(n, q){ var s = q ? "?" + new URLSearchParams(Object.keys(q).reduce(function(a,k){ if (q[k] !== undefined && q[k] !== null) a[k] = typeof q[k] === "string" ? q[k] : JSON.stringify(q[k]); return a; }, {})).toString() : ""; return req("GET", c(n) + s); },
+    get: function(n, id){ return req("GET", c(n) + "/" + encodeURIComponent(id)); },
+    create: function(n, d){ return req("POST", c(n), d || {}); },
+    update: function(n, id, d){ return req("PUT", c(n) + "/" + encodeURIComponent(id), d || {}); },
+    remove: function(n, id){ return req("DELETE", c(n) + "/" + encodeURIComponent(id)); },
+    collection: function(n){ var self = window.db; return { list: function(q){ return self.list(n, q); }, get: function(id){ return self.get(n, id); }, create: function(d){ return self.create(n, d); }, update: function(id, d){ return self.update(n, id, d); }, remove: function(id){ return self.remove(n, id); } }; }
+  };
+  window.pay = function(amount, description){ return req("POST", "/pay", { amount: Number(amount), description: String(description || "Payment"), origin_url: ORIGIN }).then(function(r){ window.open(r.checkout_url, "_blank"); return r; }); };
+  window.ai = { ask: function(prompt, system){
+    if (location.hostname !== "kafbuilder.net") {
+      return Promise.resolve("(Built-in AI is only available inside KAFbuilder. Open Settings -> AI Model Engine, keep 'Use DeepSeek Flush' ticked, paste your DeepSeek API key and press Save AI Settings - then I can answer.)");
+    }
+    return req("POST", "/ai", { prompt: String(prompt), system: system || null }).then(function(r){ return r.text; }).catch(function(){
+      return "(AI is not reachable right now - check your DeepSeek key in Settings.)";
+    });
+  } };
+  window.connectors = {
+    list: function(){ return req("GET", "/connectors"); },
+    call: function(id, method, path, body, query){ return req("POST", "/connectors/" + encodeURIComponent(id) + "/call", { method: method || "GET", path: path || "/", query: query || null, body: body === undefined ? null : body }); }
+  };
+  var MODE = "live", SENT = {};
+  function log(msg){ if (SENT[msg] || Object.keys(SENT).length > 20) return; SENT[msg] = 1; try { fetch(BASE + "/log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: msg, source: MODE }) }).catch(function(){}); } catch (e) {} }
+  function report(msg){ msg = String(msg).slice(0, 500); log(msg); try { window.parent && window.parent !== window && window.parent.postMessage({ type: "forge-app-error", message: String(msg).slice(0, 500) }, "*"); } catch (e) {} }
+  window.addEventListener("error", function(e){ report(e.message || "Script error"); });
+  window.addEventListener("unhandledrejection", function(e){ report((e.reason && e.reason.message) || e.reason || "Unhandled promise rejection"); });
+})();
+</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>PocketPilot AI — Game, Trading & Study Copilot</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PocketPilot">
+  <meta name="theme-color" content="#1A1F2E">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%231A1F2E'/%3E%3Cpath d='M25 35h50v10a5 5 0 0 1-5 5H30a5 5 0 0 1-5-5z' fill='%23B8873A'/%3E%3Ccircle cx='38' cy='25' r='6' fill='%23F7F4EF'/%3E%3Ccircle cx='62' cy='25' r='6' fill='%23F7F4EF'/%3E%3Cpath d='M30 65h40v8H30z' fill='%23F7F4EF'/%3E%3Cpath d='M35 50h10v12H35z' fill='%23F7F4EF'/%3E%3Cpath d='M55 50h10v12H55z' fill='%23F7F4EF'/%3E%3C/svg%3E">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink: '#1A1F2E',
+            ivory: '#F7F4EF',
+            forest: { DEFAULT: '#1E5A46', dark: '#164635' },
+            gold: '#B8873A',
+            slatewarm: '#E5E0D6'
+          },
+          fontFamily: {
+            display: ['Fraunces', 'serif'],
+            body: ['Inter', 'sans-serif']
+          },
+          borderRadius: { 'lg': '0.5rem' }
+        }
+      }
+    }
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body { font-family: 'Inter', sans-serif; background: #F7F4EF; color: #1A1D23; }
+    .font-display { font-family: 'Fraunces', serif; }
+    .bg-ink { background-color: #1A1F2E; }
+    .bg-ivory { background-color: #F7F4EF; }
+    .text-ivory { color: #F7F4EF; }
+    .text-ink { color: #1A1D23; }
+    .border-slatewarm { border-color: #E5E0D6; }
+    .btn-primary { background-color: #1E5A46; color: #F7F4EF; }
+    .btn-primary:hover { background-color: #164635; }
+    .btn-secondary { background-color: #fff; border: 1px solid #E5E0D6; color: #1A1D23; }
+    .btn-secondary:hover { background-color: #F7F4EF; }
+    .card { background: #fff; border: 1px solid #E5E0D6; border-radius: 0.5rem; }
+    .nav-link { transition: all 150ms ease-out; color: #F7F4EF; }
+    .nav-link:hover { background-color: rgba(255,255,255,0.08); }
+    .nav-link.active { color: #B8873A; }
+    .mobile-nav-link { color: #F7F4EF; transition: color 150ms; }
+    .mobile-nav-link.active { color: #B8873A; }
+    .overlay-step { transition: all 150ms ease-out; }
+    @media (max-width: 767px) {
+      .sidebar-hidden { display: none; }
+    }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  </style>
+</head>
+<body class="min-h-screen flex bg-ivory">
+  <aside class="sidebar-hidden md:flex flex-col fixed inset-y-0 left-0 w-64 bg-ink text-ivory z-30">
+    <div class="p-6 border-b border-white/10">
+      <div class="flex items-center gap-2">
+        <i data-lucide="gamepad-2" class="w-6 h-6 text-gold"></i>
+        <span class="font-display text-xl">PocketPilot</span>
+      </div>
+      <p class="text-xs text-ivory/60 mt-1">AI game, trading & study copilot</p>
+    </div>
+    <nav class="flex-1 py-6 space-y-1 px-3" id="sidebar-nav">
+      <a href="#/" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium"><i data-lucide="layout-dashboard" class="w-5 h-5"></i>Dashboard</a>
+      <a href="#/games" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium"><i data-lucide="library" class="w-5 h-5"></i>Game Library</a>
+      <a href="#/webgames" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium"><i data-lucide="globe" class="w-5 h-5"></i>Web Player</a>
+      <a href="#/copilot" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium"><i data-lucide="bot" class="w-5 h-5"></i>AI Agent</a>
+      <a href="#/autopilot" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium"><i data-lucide="play-circle" class="w-5 h-5"></i>Autopilot</a>
+      <a href="#/trading" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium"><i data-lucide="trending-up" class="w-5 h-5"></i>Trading</a>
+      <a href="#/study" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium"><i data-lucide="graduation-cap" class="w-5 h-5"></i>Study Copilot</a>
+      <a href="#/care" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium"><i data-lucide="heart-handshake" class="w-5 h-5"></i>Phone Care</a>
+      <a href="#/settings" class="nav-link flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium"><i data-lucide="settings" class="w-5 h-5"></i>Settings</a>
+    </nav>
+    <div class="p-4 border-t border-white/10 text-xs text-ivory/50">
+      Installable on iOS · Add to Home Screen
+    </div>
+  </aside>
+
+  <header class="md:hidden fixed top-0 left-0 right-0 bg-ink text-ivory z-20 flex items-center justify-between px-4 py-3">
+    <div class="flex items-center gap-2">
+      <i data-lucide="gamepad-2" class="w-5 h-5 text-gold"></i>
+      <span class="font-display text-lg">PocketPilot</span>
+    </div>
+  </header>
+
+  <main class="flex-1 md:ml-64 pt-16 md:pt-0 pb-24 md:pb-8">
+    <div id="app" class="max-w-6xl mx-auto p-4 md:p-8"></div>
+  </main>
+
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-ink text-ivory z-20 flex justify-around items-center py-2 safe-bottom" id="mobile-nav">
+    <a href="#/" class="mobile-nav-link flex flex-col items-center text-[10px] p-1"><i data-lucide="layout-dashboard" class="w-5 h-5"></i>Home</a>
+    <a href="#/games" class="mobile-nav-link flex flex-col items-center text-[10px] p-1"><i data-lucide="library" class="w-5 h-5"></i>Games</a>
+    <a href="#/copilot" class="mobile-nav-link flex flex-col items-center text-[10px] p-1"><i data-lucide="bot" class="w-5 h-5"></i>Agent</a>
+    <a href="#/trading" class="mobile-nav-link flex flex-col items-center text-[10px] p-1"><i data-lucide="trending-up" class="w-5 h-5"></i>Trading</a>
+    <a href="#/study" class="mobile-nav-link flex flex-col items-center text-[10px] p-1"><i data-lucide="graduation-cap" class="w-5 h-5"></i>Study</a>
+    <a href="#/care" class="mobile-nav-link flex flex-col items-center text-[10px] p-1"><i data-lucide="heart-handshake" class="w-5 h-5"></i>Care</a>
+  </nav>
+
+  <div id="toast" class="fixed bottom-20 md:bottom-8 right-4 z-50 space-y-2"></div>
+  <div id="modal"></div>
+
+  <script>
+    // ---------- Global state ----------
+    let currentRoute = window.location.hash || '#/';
+    const runningTimers = {};
+    let rehearsalInterval = null;
+    let currentWebSessionId = null;
+    let agentBusy = false;
+    let recognition = null;
+    let isListening = false;
+    let autoSendOnEnd = false;
+    let voiceEnabled = false;
+    let tradingLoopTimer = null;
+
+    // ---------- Helpers ----------
+    function el(id) { return document.getElementById(id); }
+    function escapeHtml(str) { return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function formatDate(iso) { if (!iso) return ''; const d = new Date(iso); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
+    function icon(name, cls='w-5 h-5') { return `<i data-lucide="${name}" class="${cls}"></i>`; }
+    function showToast(message, type='success') {
+      const toast = el('toast');
+      const div = document.createElement('div');
+      const colors = { success: 'bg-forest text-ivory', error: 'bg-red-700 text-white', info: 'bg-ink text-ivory' };
+      div.className = `${colors[type] || colors.info} px-4 py-3 rounded-lg shadow-lg text-sm font-medium flex items-center gap-2`;
+      div.innerHTML = `${type==='error'?icon('alert-circle','w-4 h-4'):type==='success'?icon('check-circle','w-4 h-4'):icon('info','w-4 h-4')} ${escapeHtml(message)}`;
+      toast.appendChild(div);
+      setTimeout(() => div.remove(), 3000);
+    }
+    function parseHash(hash) {
+      const path = (hash || '#/').replace(/^#\/?/, '');
+      const parts = path.split('/').filter(Boolean);
+      const base = parts[0] ? '#/' + parts[0] : '#/';
+      return { path, parts, base };
+    }
+    function setActiveNav() {
+      const { base: currentBase } = parseHash(currentRoute);
+      document.querySelectorAll('#sidebar-nav a, #mobile-nav a').forEach(link => {
+        const href = link.getAttribute('href');
+        const { base: linkBase } = parseHash(href);
+        link.classList.toggle('active', currentBase === linkBase);
+      });
+    }
+    function renderAfter(fn) {
+      fn();
+      if (window.lucide) lucide.createIcons();
+      setActiveNav();
+    }
+    function downloadBlob(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    function speakText(text) {
+      if (!voiceEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-US'; u.rate = 1;
+        window.speechSynthesis.speak(u);
+      } catch(e) {}
+    }
+    function toggleVoiceOutput() {
+      voiceEnabled = !voiceEnabled;
+      updateSpeakerButtons();
+      showToast(voiceEnabled ? 'Voice output on' : 'Voice output off', 'info');
+    }
+    function updateSpeakerButtons() {
+      document.querySelectorAll('.speaker-btn').forEach(btn => {
+        btn.innerHTML = icon(voiceEnabled ? 'volume-2' : 'volume-x', 'w-4 h-4');
+        btn.classList.toggle('text-forest', voiceEnabled);
+      });
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ---------- PWA Manifest ----------
+    function setupManifest() {
+      try {
+        const manifest = {
+          name: 'PocketPilot AI', short_name: 'PocketPilot',
+          description: 'AI game copilot, trading desk, study helper and phone care companion for iOS.',
+          start_url: '.', display: 'standalone', background_color: '#F7F4EF', theme_color: '#1A1F2E',
+          icons: [{ src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%231A1F2E'/%3E%3Cpath d='M25 35h50v10a5 5 0 0 1-5 5H30a5 5 0 0 1-5-5z' fill='%23B8873A'/%3E%3Ccircle cx='38' cy='25' r='6' fill='%23F7F4EF'/%3E%3Ccircle cx='62' cy='25' r='6' fill='%23F7F4EF'/%3E%3Cpath d='M30 65h40v8H30z' fill='%23F7F4EF'/%3E%3Cpath d='M35 50h10v12H35z' fill='%23F7F4EF'/%3E%3Cpath d='M55 50h10v12H55z' fill='%23F7F4EF'/%3E%3C/svg%3E", sizes: 'any', type: 'image/svg+xml', purpose: 'any' }]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('link'); link.rel = 'manifest'; link.href = url;
+        document.head.appendChild(link);
+      } catch(e) { console.warn('Manifest setup failed', e); }
+    }
+
+    // ---------- Seed Data ----------
+    async function seedData() {
+      try {
+        const games = await db.list('games');
+        if (games.length === 0) {
+          const gameData = [
+            { title: 'Genshin Impact', genre: 'Open-world RPG', platform: 'Mobile / PC', skill: 'Intermediate', icon: 'wand-2', notes: 'Elemental combos & daily commissions.' },
+            { title: 'Call of Duty Mobile', genre: 'FPS', platform: 'Mobile', skill: 'Advanced', icon: 'crosshair', notes: 'Multiplayer loadouts and ranked play.' },
+            { title: 'PUBG Mobile', genre: 'Battle Royale', platform: 'Mobile', skill: 'Intermediate', icon: 'target', notes: 'Survival tactics and zone rotations.' },
+            { title: 'Clash Royale', genre: 'Strategy', platform: 'Mobile', skill: 'Beginner', icon: 'swords', notes: 'Card cycles and elixir management.' },
+            { title: 'Minecraft', genre: 'Sandbox', platform: 'Mobile / PC', skill: 'Beginner', icon: 'box', notes: 'Building and survival mode tips.' }
+          ];
+          for (const g of gameData) await db.create('games', g);
+        }
+        const schemes = await db.list('app_schemes');
+        if (schemes.length === 0) {
+          const schemeData = [
+            { title: 'Genshin Impact', scheme: 'genshinimpact://' },
+            { title: 'Call of Duty Mobile', scheme: 'codmobile://' },
+            { title: 'PUBG Mobile', scheme: 'pubgmobile://' },
+            { title: 'Clash Royale', scheme: 'clashroyale://' },
+            { title: 'Minecraft', scheme: 'minecraft://' },
+            { title: 'Roblox', scheme: 'roblox://' },
+            { title: 'Among Us', scheme: 'amongus://' },
+            { title: 'Fortnite', scheme: 'fortnite://' }
+          ];
+          for (const s of schemeData) await db.create('app_schemes', s);
+        }
+        const llmSettings = await db.list('app_settings');
+        if (llmSettings.length === 0) {
+          await db.create('app_settings', { use_deepseek: true, api_key: '', base_url: 'https://api.deepseek.com/chat/completions', model: 'deepseek-v4-flash' });
+        }
+        const tasks = await db.list('care_tasks');
+        if (tasks.length === 0) {
+          const taskData = [
+            { title: 'Close background apps before gaming', category: 'Performance', instructions: 'Swipe away unused apps to free up RAM.', done: false },
+            { title: 'Enable Do Not Disturb', category: 'Focus', instructions: 'Block notifications to avoid interruptions.', done: false },
+            { title: 'Set screen brightness to 70%', category: 'Battery', instructions: 'Balanced brightness for comfort and battery.', done: false },
+            { title: 'Check for game updates', category: 'Maintenance', instructions: 'Open the app store and update games for best performance.', done: false },
+            { title: 'Free up at least 2GB storage', category: 'Storage', instructions: 'Delete unused apps or old media.', done: false },
+            { title: 'Use Wi-Fi for online games', category: 'Connectivity', instructions: 'Prioritise stable Wi-Fi over mobile data.', done: false }
+          ];
+          for (const t of taskData) await db.create('care_tasks', t);
+        }
+        // Trading seeds
+        const accounts = await db.list('paper_account');
+        if (accounts.length === 0) {
+          await db.create('paper_account', { balance: 10000, initial_balance: 10000 });
+        }
+        const tradingSettings = await db.list('trading_settings');
+        if (tradingSettings.length === 0) {
+          await db.create('trading_settings', {
+            autopilot_enabled: false,
+            risk_per_trade: 1,
+            preferred_symbols: ['BTCUSDT','ETHUSDT','EURUSD'],
+            exchange: 'paper',
+            api_key: '',
+            api_secret: '',
+            use_live: false
+          });
+        }
+      } catch (e) { console.error('Seed error:', e); }
+    }
+
+    // ---------- LLM Engine (DeepSeek first, fallback) ----------
+    async function getLLMSettings() {
+      try { const list = await db.list('app_settings'); return list[0] || null; } catch(e){ return null; }
+    }
+    async function askLLM(prompt, systemPrompt = 'You are a helpful assistant.') {
+      try {
+        const settings = await getLLMSettings();
+        if (settings && settings.use_deepseek && settings.api_key) {
+          const base = settings.base_url || 'https://api.deepseek.com/chat/completions';
+          const model = settings.model || 'deepseek-v4-flash';
+          const response = await fetch(base, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${settings.api_key}` },
+            body: JSON.stringify({ model, messages: [{ role:'system', content:systemPrompt }, { role:'user', content:prompt }], temperature: 0.7 })
+          });
+          if (!response.ok) throw new Error(`DeepSeek returned ${response.status}`);
+          const data = await response.json();
+          const content = data?.choices?.[0]?.message?.content;
+          if (content) return content;
+          throw new Error('Empty DeepSeek response');
+        }
+      } catch(e) { console.warn('DeepSeek failed, fallback:', e); }
+      return await ai.ask(prompt, systemPrompt);
+    }
+
+    // ---------- Agent Brain ----------
+    async function parseAgentIntent(message, gameTitle = '') {
+      const systemPrompt = `You are the intent parser for a personal agent. Given user message, return JSON only: {"intent":"chat|open_game|run_autopilot|clean_phone|list_games|stop_autopilot|pause_autopilot|resume_autopilot|start_trading_autopilot|stop_trading_autopilot|study_help","game_title":"...","objective":"..."}`;
+      try {
+        const raw = await askLLM(JSON.stringify({message, currentGame:gameTitle}), systemPrompt);
+        let intent = null;
+        try { intent = JSON.parse(raw); } catch(e){}
+        if (intent && intent.intent) return intent;
+      } catch(e){}
+      const lower = message.toLowerCase();
+      if (/trade|trading/.test(lower)) {
+        if (/stop|halt/.test(lower)) return { intent:'stop_trading_autopilot' };
+        if (/start|switch|enable|auto/.test(lower)) return { intent:'start_trading_autopilot' };
+      }
+      if (/study|assignment|assessment|homework|quiz|essay/.test(lower)) return { intent:'study_help' };
+      if (/stop|halt/.test(lower)) return { intent:'stop_autopilot' };
+      if (/pause/.test(lower)) return { intent:'pause_autopilot' };
+      if (/resume|continue/.test(lower)) return { intent:'resume_autopilot' };
+      if (/clean|free space|storage|optimize/.test(lower)) return { intent:'clean_phone' };
+      if (/list|show|my games/.test(lower)) return { intent:'list_games' };
+      if (/open|launch|start|play|autopilot/.test(lower)) {
+        const cleaned = message.replace(/\b(open|launch|start|play|autopilot|the|game|on|my|phone|please|can|you|me|for)\b/gi, '').trim();
+        const objectiveMatch = lower.match(/(?:to|objective|goal)\s+(.+)/);
+        const intent = (lower.includes('autopilot') || lower.includes('play') || lower.includes('take over')) ? 'run_autopilot' : 'open_game';
+        return { intent, game_title: cleaned || gameTitle, objective: objectiveMatch ? objectiveMatch[1].trim() : '' };
+      }
+      return { intent:'chat' };
+    }
+
+    async function findGameByTitle(title) {
+      if (!title) return null;
+      const q = title.toLowerCase().trim();
+      const games = await db.list('games');
+      let match = games.find(g => g.title && g.title.toLowerCase().includes(q));
+      if (!match) match = games.find(g => g.title && q.includes(g.title.toLowerCase()));
+      if (match) return { ...match, kind:'native', url:null };
+      const webGames = await db.list('web_games');
+      match = webGames.find(g => g.title && g.title.toLowerCase().includes(q));
+      if (!match) match = webGames.find(g => g.title && q.includes(g.title.toLowerCase()));
+      if (match) return { ...match, kind:'web', url:match.url };
+      return null;
+    }
+
+    async function openNativeGame(game) {
+      try {
+        const schemes = await db.list('app_schemes');
+        const scheme = schemes.find(s => s.title && game.title && game.title.toLowerCase().includes(s.title.toLowerCase()));
+        if (scheme?.scheme) { window.location.href = scheme.scheme; return `Opening ${game.title} on your phone now.`; }
+      } catch(e){}
+      const searchUrl = `https://apps.apple.com/search?term=${encodeURIComponent(game.title)}`;
+      window.open(searchUrl, '_blank');
+      return `I opened the App Store search for ${game.title}. Install it, then ask me to autopilot.`;
+    }
+
+    async function openGameOnPhone(gameId) {
+      try { const game = await db.get('games', gameId); const message = await openNativeGame(game); showToast(message, 'info'); }
+      catch(e){ showToast('Failed to open game', 'error'); }
+    }
+
+    async function generateAutoSession(game, objective, duration, loop, webGameId) {
+      const prompt = `Generate a step-by-step mobile gaming action plan for ${game.title}. Objective: "${objective}". Max duration ${duration} minutes. Return JSON array with objects {action: string, seconds: number} (each step 15-60 seconds). Only JSON.`;
+      const raw = await askLLM(prompt, 'You are a mobile game automation planner. Always return valid JSON only.');
+      let steps;
+      try { steps = JSON.parse(raw); if (!Array.isArray(steps) || steps.length === 0) throw new Error('Invalid JSON'); }
+      catch { steps = raw.split('\n').filter(s=>s.trim()).map(s=>({action:s.trim(), seconds:30})); }
+      const session = await db.create('sessions', { web_game_id: webGameId || null, game_id: webGameId ? null : game.id, game_title: game.title, objective, duration_min: parseInt(duration)||15, steps: JSON.stringify(steps), status:'ready', current_step:0, loop, paused:false, created_at:new Date().toISOString() });
+      return session;
+    }
+
+    async function executeAgentIntent(intent, gameId, originalMessage) {
+      switch(intent.intent) {
+        case 'list_games': {
+          const games = await db.list('games'); const webGames = await db.list('web_games');
+          const native = games.map(g=>g.title).join(', ');
+          const web = webGames.map(g=>`${g.title} (web)`).join(', ');
+          return `Your games: ${native || 'none'}${web ? ' · Web: '+web : ''}`;
+        }
+        case 'open_game': {
+          const title = intent.game_title || originalMessage;
+          const game = await findGameByTitle(title);
+          if (!game) return `I couldn't find a game called "${title}". Add it in Game Library or Web Player first.`;
+          if (game.kind === 'web') { window.location.hash = `#/webgames/${game.id}`; return `Opening ${game.title} in Web Player.`; }
+          return await openNativeGame(game);
+        }
+        case 'run_autopilot': {
+          const title = intent.game_title || originalMessage;
+          const game = await findGameByTitle(title);
+          if (!game) return `I couldn't find a game called "${title}". Add it first.`;
+          const objective = intent.objective || `Win a match and play smart in ${game.title}`;
+          const webGameId = game.kind === 'web' ? game.id : null;
+          const session = await generateAutoSession(game, objective, 15, true, webGameId);
+          if (webGameId) window.location.hash = `#/webgames/${webGameId}`; else window.location.hash = `#/autopilot/${game.id}`;
+          setTimeout(()=>startAutopilotRehearsal(session.id), 800);
+          return `Starting autopilot for ${game.title}. Objective: ${objective}. You'll be taken to the live rehearsal.`;
+        }
+        case 'clean_phone': {
+          window.location.hash = '#/care';
+          setTimeout(()=>openIOSSettings('general'), 600);
+          return 'I opened Phone Care and the iPhone Storage settings. Follow the checklist to free space.';
+        }
+        case 'stop_autopilot': case 'pause_autopilot': case 'resume_autopilot': {
+          const sessions = await db.list('sessions', { sort:'-created_at' });
+          const active = sessions.find(s=>['running','paused'].includes(s.status));
+          if (!active) return 'There is no active autopilot session right now.';
+          if (intent.intent==='stop_autopilot') { await stopAutopilot(active.id); return 'Autopilot stopped.'; }
+          else if (intent.intent==='pause_autopilot') { await pauseAutopilot(active.id); return 'Autopilot paused.'; }
+          else { await resumeAutopilot(active.id); return 'Autopilot resumed.'; }
+        }
+        case 'start_trading_autopilot': {
+          window.location.hash = '#/trading/copilot';
+          setTimeout(async()=>{ await toggleTradingAutopilot(true); }, 400);
+          return 'Opening Trading Copilot and switching autopilot trade mode on.';
+        }
+        case 'stop_trading_autopilot': {
+          await toggleTradingAutopilot(false);
+          return 'Trading autopilot stopped.';
+        }
+        case 'study_help': {
+          window.location.hash = '#/study';
+          return 'Opening Study Copilot. Paste your assignment or question there and I will help.';
+        }
+        case 'chat': default: {
+          const systemPrompt = `You are PocketPilot AI, a powerful personal agent. You can give game strategy, trading analysis, study help, and explain actions. Be concise and specific.`;
+          return await askLLM(originalMessage, systemPrompt);
+        }
+      }
+    }
+
+    // ---------- Voice Input ----------
+    function setupSpeechRecognition() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return null;
+      const rec = new SR(); rec.lang='en-US'; rec.interimResults=true; rec.continuous=false;
+      rec.onresult = (event) => {
+        let final='', interim='';
+        for (let i=event.resultIndex; i<event.results.length; i++) {
+          const t = event.results[i][0].transcript;
+          if (event.results[i].isFinal) final += t; else interim += t;
+        }
+        const input = el('chat-input') || el('trading-chat-input') || el('study-input');
+        if (input) input.value = final || interim;
+      };
+      rec.onerror = (event) => {
+        isListening=false; autoSendOnEnd=false; updateVoiceButton();
+        if (event.error==='not-allowed'||event.error==='service-not-allowed') showToast('Microphone access denied. Check browser permissions.','error');
+        else if (event.error==='no-speech') showToast('No speech detected. Try again.','info');
+        else if (event.error!=='aborted') showToast('Voice recognition error: '+event.error,'error');
+      };
+      rec.onend = () => {
+        const shouldAutoSend = autoSendOnEnd; isListening=false; autoSendOnEnd=false; updateVoiceButton();
+        if (shouldAutoSend) {
+          const input = el('chat-input') || el('trading-chat-input') || el('study-input');
+          const form = input?.closest('form');
+          if (form && input.value.trim()) setTimeout(()=>{ if(form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true})); },250);
+        }
+      };
+      return rec;
+    }
+    function updateVoiceButton() {
+      const btn = el('voice-btn') || document.querySelector('.voice-btn');
+      if (!btn) return;
+      btn.innerHTML = isListening ? icon('square','w-4 h-4') : icon('mic','w-4 h-4');
+      if (window.lucide) lucide.createIcons();
+    }
+    async function toggleVoiceInput(context) {
+      if (!context) { showToast('Select a context first', 'error'); return; }
+      if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) { showToast('Voice input not supported. Type instead.','info'); return; }
+      if (isListening && recognition) { autoSendOnEnd=false; recognition.stop(); isListening=false; updateVoiceButton(); return; }
+      if (!recognition) { recognition = setupSpeechRecognition(); if (!recognition){ showToast('Voice input unavailable','error'); return; } }
+      try { autoSendOnEnd=true; recognition.start(); isListening=true; updateVoiceButton(); showToast('Listening… speak now','info'); }
+      catch(e){ showToast('Could not start voice input: '+e.message,'error'); isListening=false; autoSendOnEnd=false; updateVoiceButton(); }
+    }
+
+    // ---------- Dashboard ----------
+    async function renderDashboard() {
+      const app = el('app');
+      app.innerHTML = `
+        <div class="mb-8">
+          <p class="text-xs uppercase tracking-widest text-forest mb-2">Your command center</p>
+          <h1 class="font-display text-3xl md:text-4xl">Game, trade, study — on autopilot.</h1>
+          <p class="text-slate-600 mt-2 max-w-2xl">One AI companion for gaming, trading, assignments and phone care.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+          <div class="card p-5"><div class="flex items-center gap-2 text-forest"><i data-lucide="library" class="w-5 h-5"></i><span class="text-sm font-medium">Games</span></div><p id="stat-games" class="font-display text-3xl mt-2">0</p><p class="text-xs text-slate-500">Titles tracked</p></div>
+          <div class="card p-5"><div class="flex items-center gap-2 text-forest"><i data-lucide="play-circle" class="w-5 h-5"></i><span class="text-sm font-medium">Autopilot Runs</span></div><p id="stat-sessions" class="font-display text-3xl mt-2">0</p><p class="text-xs text-slate-500">Sessions completed</p></div>
+          <div class="card p-5"><div class="flex items-center gap-2 text-forest"><i data-lucide="trending-up" class="w-5 h-5"></i><span class="text-sm font-medium">Trading</span></div><p id="stat-pnl" class="font-display text-3xl mt-2">$0</p><p class="text-xs text-slate-500">Paper P&L</p></div>
+          <div class="card p-5"><div class="flex items-center gap-2 text-forest"><i data-lucide="heart-handshake" class="w-5 h-5"></i><span class="text-sm font-medium">Care</span></div><p id="stat-tasks" class="font-display text-3xl mt-2">0</p><p class="text-xs text-slate-500">Tasks completed</p></div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="card p-6">
+            <h2 class="font-display text-xl mb-4">Quick Actions</h2>
+            <div class="space-y-3">
+              <a href="#/copilot" class="flex items-center gap-3 p-3 rounded-lg border border-slatewarm hover:bg-ivory transition"><i data-lucide="bot" class="w-5 h-5 text-forest"></i><span>Ask AI Agent for help</span></a>
+              <a href="#/trading/copilot" class="flex items-center gap-3 p-3 rounded-lg border border-slatewarm hover:bg-ivory transition"><i data-lucide="trending-up" class="w-5 h-5 text-forest"></i><span>Trading Copilot & Autopilot</span></a>
+              <a href="#/study" class="flex items-center gap-3 p-3 rounded-lg border border-slatewarm hover:bg-ivory transition"><i data-lucide="graduation-cap" class="w-5 h-5 text-forest"></i><span>Study Copilot for assignments</span></a>
+              <a href="#/care" class="flex items-center gap-3 p-3 rounded-lg border border-slatewarm hover:bg-ivory transition"><i data-lucide="heart-handshake" class="w-5 h-5 text-forest"></i><span>Phone care checklist</span></a>
+            </div>
+          </div>
+          <div class="card p-6">
+            <h2 class="font-display text-xl mb-4">Recent Sessions</h2>
+            <div id="recent-sessions" class="space-y-2"></div>
+          </div>
+        </div>`;
+      try {
+        const [games, sessions, tasks, account] = await Promise.all([
+          db.list('games'), db.list('sessions',{sort:'-created_at',limit:10}), db.list('care_tasks'), db.list('paper_account')
+        ]);
+        el('stat-games').textContent = games.length;
+        el('stat-sessions').textContent = sessions.filter(s=>s.status==='completed').length;
+        el('stat-tasks').textContent = tasks.filter(t=>t.done).length;
+        const balance = account[0]?.balance || 0;
+        el('stat-pnl').textContent = `$${balance.toFixed(2)}`;
+        const recent = el('recent-sessions');
+        if (sessions.length===0) recent.innerHTML='<p class="text-sm text-slate-500">No sessions yet. Start an autopilot run!</p>';
+        else recent.innerHTML = sessions.slice(0,5).map(s=>`
+          <div class="flex items-center justify-between py-2 border-b border-slatewarm last:border-0">
+            <span class="text-sm font-medium">${escapeHtml(s.game_title||'Unknown game')}</span>
+            <span class="text-xs ${s.status==='completed'?'text-forest':s.status==='running'?'text-gold':'text-slate-500'}">${s.status==='running'?'Running':s.status.charAt(0).toUpperCase()+s.status.slice(1)}</span>
+          </div>`).join('');
+      } catch(e){ showToast('Failed to load dashboard','error'); }
+      renderAfter(()=>{});
+    }
+
+    // ---------- Games (unchanged largely) ----------
+    async function renderGames() {
+      const app = el('app');
+      app.innerHTML = `
+        <div class="flex items-center justify-between mb-6">
+          <div><p class="text-xs uppercase tracking-widest text-forest mb-2">Your collection</p><h1 class="font-display text-3xl">Game Library</h1></div>
+          <button id="add-game-btn" class="btn-primary px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">${icon('plus','w-4 h-4')} Add Game</button>
+        </div>
+        <div id="game-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>`;
+      try {
+        const games = await db.list('games',{sort:'title'});
+        const list = el('game-list');
+        if(!games.length) list.innerHTML='<div class="col-span-full text-center py-12 text-slate-500">No games yet. Add your first game to get started.</div>';
+        else list.innerHTML = games.map(g=>`
+          <div class="card p-5 flex flex-col">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-lg bg-ivory border border-slatewarm flex items-center justify-center">${icon(g.icon||'gamepad-2','w-5 h-5 text-forest')}</div>
+              <div><h3 class="font-medium">${escapeHtml(g.title)}</h3><p class="text-xs text-slate-500">${escapeHtml(g.genre)} · ${escapeHtml(g.platform)}</p></div></div>
+              <span class="text-xs bg-ivory px-2 py-1 rounded-full">${escapeHtml(g.skill)}</span>
+            </div>
+            <p class="text-sm text-slate-600 mt-3 flex-1">${escapeHtml(g.notes||'')}</p>
+            <div class="flex gap-2 mt-4">
+              <button onclick="window.location.hash='#/copilot/${g.id}'" class="btn-secondary flex-1 px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1">${icon('bot','w-4 h-4')} Copilot</button>
+              <button onclick="window.location.hash='#/autopilot/${g.id}'" class="btn-secondary flex-1 px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1">${icon('play-circle','w-4 h-4')} Autopilot</button>
+            </div>
+            <div class="flex gap-2 mt-2">
+              <button onclick="openGameOnPhone('${g.id}')" class="btn-secondary flex-1 px-3 py-2 rounded-lg text-xs font-medium">Open on Phone</button>
+              <button onclick="openGameModal('${g.id}')" class="btn-secondary flex-1 px-3 py-2 rounded-lg text-xs font-medium">Edit</button>
+              <button onclick="deleteGame('${g.id}')" class="btn-secondary flex-1 px-3 py-2 rounded-lg text-xs font-medium text-red-600">Delete</button>
+            </div>
+          </div>`).join('');
+      } catch(e){ showToast('Failed to load games','error'); }
+      renderAfter(()=>{ el('add-game-btn').addEventListener('click',()=>openGameModal()); });
+    }
+    async function openGameModal(gameId=null) {
+      const modal = el('modal'); let game=null;
+      if(gameId){ try{ game=await db.get('games',gameId); }catch(e){ showToast('Game not found','error'); return; } }
+      modal.innerHTML = `
+        <div class="fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4"><div class="bg-white rounded-lg p-6 w-full max-w-md">
+          <h2 class="font-display text-xl mb-4">${gameId?'Edit Game':'Add Game'}</h2>
+          <form id="game-form" class="space-y-4">
+            <div><label class="text-sm font-medium block mb-1">Title</label><input id="g-title" required class="w-full px-3 py-2 border border-slatewarm rounded-lg" value="${game?escapeHtml(game.title):''}"></div>
+            <div><label class="text-sm font-medium block mb-1">Genre</label><input id="g-genre" class="w-full px-3 py-2 border border-slatewarm rounded-lg" value="${game?escapeHtml(game.genre):''}"></div>
+            <div><label class="text-sm font-medium block mb-1">Platform</label><input id="g-platform" class="w-full px-3 py-2 border border-slatewarm rounded-lg" value="${game?escapeHtml(game.platform):''}"></div>
+            <div><label class="text-sm font-medium block mb-1">Skill Level</label><select id="g-skill" class="w-full px-3 py-2 border border-slatewarm rounded-lg"><option>Beginner</option><option>Intermediate</option><option>Advanced</option><option>Expert</option></select></div>
+            <div><label class="text-sm font-medium block mb-1">Notes</label><textarea id="g-notes" rows="2" class="w-full px-3 py-2 border border-slatewarm rounded-lg">${game?escapeHtml(game.notes||''):''}</textarea></div>
+            <div class="flex gap-2 justify-end"><button type="button" onclick="closeModal()" class="btn-secondary px-4 py-2 rounded-lg text-sm">Cancel</button><button type="submit" class="btn-primary px-4 py-2 rounded-lg text-sm">${gameId?'Save Changes':'Add Game'}</button></div>
+          </form>
+        </div></div>`;
+      if(game) document.getElementById('g-skill').value = game.skill||'Beginner';
+      document.getElementById('game-form').addEventListener('submit', async(e)=>{
+        e.preventDefault();
+        const data = { title:document.getElementById('g-title').value.trim(), genre:document.getElementById('g-genre').value.trim(), platform:document.getElementById('g-platform').value.trim(), skill:document.getElementById('g-skill').value, notes:document.getElementById('g-notes').value.trim() };
+        if(!gameId) data.icon='gamepad-2';
+        try{ if(gameId) await db.update('games',gameId,data); else await db.create('games',data); closeModal(); showToast(gameId?'Game updated':'Game added'); renderGames(); }catch(e){ showToast('Failed to save game','error'); }
+      });
+      renderAfter(()=>{});
+    }
+    async function deleteGame(gameId) {
+      if(!confirm('Delete this game? All associated sessions and chats will be lost.')) return;
+      try{
+        const sessions = await db.list('sessions'); for(const s of sessions.filter(s=>s.game_id===gameId)) await db.remove('sessions',s.id);
+        const chats = await db.list('chat_messages'); for(const c of chats.filter(c=>c.game_id===gameId)) await db.remove('chat_messages',c.id);
+        await db.remove('games',gameId); showToast('Game and related data deleted'); renderGames();
+      }catch(e){ showToast('Failed to delete','error'); }
+    }
+
+    // ---------- Copilot / AI Agent ----------
+    async function renderCopilot(gameId=null) {
+      const app = el('app');
+      app.innerHTML = `
+        <div class="mb-6">
+          <p class="text-xs uppercase tracking-widest text-forest mb-2">AI Agent</p>
+          <h1 class="font-display text-3xl">Agent Command Center</h1>
+          <p class="text-slate-600">Chat with your agent. It can open games, run autopilot, trade, help with assignments, and speak back.</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <span class="bg-ivory border border-slatewarm text-xs px-3 py-1 rounded-full">“Open Call of Duty”</span>
+            <span class="bg-ivory border border-slatewarm text-xs px-3 py-1 rounded-full">“Trade for me”</span>
+            <span class="bg-ivory border border-slatewarm text-xs px-3 py-1 rounded-full">“Help with my assignment”</span>
+            <span class="bg-ivory border border-slatewarm text-xs px-3 py-1 rounded-full">“Clean my phone”</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="md:col-span-1 card p-4"><h2 class="text-sm font-medium mb-3">Game Context</h2><div id="game-selector" class="space-y-2"></div></div>
+          <div class="md:col-span-2 card flex flex-col h-[500px]">
+            <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+            <form id="chat-form" class="border-t border-slatewarm p-4 flex gap-2">
+              <input id="chat-input" placeholder="Tell the agent what to do..." class="flex-1 px-3 py-2 border border-slatewarm rounded-lg">
+              <button type="button" id="voice-btn" class="btn-secondary px-3 py-2 rounded-lg" aria-label="Voice input">${icon('mic','w-4 h-4')}</button>
+              <button type="button" class="btn-secondary px-3 py-2 rounded-lg speaker-btn" onclick="toggleVoiceOutput()" aria-label="Voice output">${icon(voiceEnabled?'volume-2':'volume-x','w-4 h-4')}</button>
+              <button type="submit" class="btn-primary px-4 py-2 rounded-lg" aria-label="Send">${icon('send','w-4 h-4')}</button>
+            </form>
+          </div>
+        </div>`;
+      try{
+        const games = await db.list('games',{sort:'title'});
+        const selector = el('game-selector');
+        if(!games.length) selector.innerHTML='<p class="text-sm text-slate-500">No games yet. Add one first.</p>';
+        else selector.innerHTML = games.map(g=>`<button onclick="window.location.hash='#/copilot/${g.id}'" class="w-full text-left px-3 py-2 rounded-lg border ${gameId===g.id?'border-forest bg-ivory':'border-slatewarm hover:bg-ivory'}"><span class="font-medium text-sm">${escapeHtml(g.title)}</span></button>`).join('');
+        if(gameId){ const game=games.find(g=>g.id===gameId); if(game){ document.querySelector('h1').textContent=`Agent: ${game.title}`; loadChat(gameId); } }
+        else if(games.length>0){ window.location.hash=`#/copilot/${games[0].id}`; return; }
+      }catch(e){ showToast('Failed to load agent','error'); }
+      renderAfter(()=>{
+        el('chat-form').addEventListener('submit', async(e)=>{
+          e.preventDefault(); const input=el('chat-input'); const text=input.value.trim(); if(!text) return; input.value=''; await sendChat(gameId,text);
+        });
+        document.getElementById('voice-btn').addEventListener('click',()=>toggleVoiceInput(gameId));
+        updateSpeakerButtons();
+      });
+    }
+    async function loadChat(gameId) {
+      const container=el('chat-messages'); if(!container) return;
+      try{
+        const messages=await db.list('chat_messages',{sort:'created_at'});
+        const filtered=messages.filter(m=>m.game_id===gameId);
+        if(!filtered.length) container.innerHTML='<p class="text-sm text-slate-500 text-center mt-8">Tell your agent what to do. Example: “Play Genshin Impact on autopilot”.</p>';
+        else {
+          container.innerHTML=filtered.map(m=>`<div class="${m.role==='user'?'text-right':'text-left'}"><div class="inline-block max-w-[80%] px-4 py-2 rounded-lg ${m.role==='user'?'bg-forest text-ivory':'bg-ivory border border-slatewarm'}"><p class="text-sm whitespace-pre-wrap">${escapeHtml(m.text)}</p></div></div>`).join('');
+          container.scrollTop=container.scrollHeight;
+        }
+      }catch(e){ showToast('Failed to load chat','error'); }
+    }
+    async function sendChat(gameId, text) {
+      const container=el('chat-messages'); if(!container||!gameId) return;
+      const userBubble=document.createElement('div'); userBubble.className='text-right'; userBubble.innerHTML=`<div class="inline-block max-w-[80%] px-4 py-2 rounded-lg bg-forest text-ivory"><p class="text-sm">${escapeHtml(text)}</p></div>`;
+      container.appendChild(userBubble);
+      const typingBubble=document.createElement('div'); typingBubble.className='text-left'; typingBubble.innerHTML=`<div class="inline-block px-4 py-2 rounded-lg bg-ivory border border-slatewarm"><p class="text-sm">Thinking...</p></div>`;
+      container.appendChild(typingBubble); container.scrollTop=container.scrollHeight;
+      try{
+        const game=await db.get('games',gameId).catch(()=>null); const gameTitle=game?.title||'';
+        const intent=await parseAgentIntent(text, gameTitle);
+        let responseText='';
+        if(intent.intent && intent.intent!=='chat'){ responseText=await executeAgentIntent(intent,gameId,text); responseText=`Agent: ${responseText}`; }
+        else { const systemPrompt=`You are PocketPilot AI, a powerful personal agent covering games, trading and study. Current game: ${gameTitle||'none selected'}. Be concise and specific.`; responseText=await askLLM(text, systemPrompt); }
+        await db.create('chat_messages',{game_id:gameId,role:'user',text});
+        await db.create('chat_messages',{game_id:gameId,role:'assistant',text:responseText});
+        if(el('chat-messages')) loadChat(gameId);
+        speakText(responseText);
+      }catch(e){ if(typingBubble.parentNode) typingBubble.remove(); if(userBubble.parentNode) userBubble.remove(); showToast('Agent failed to respond. Please try again.','error'); }
+    }
+
+    // ---------- Autopilot (unchanged largely) ----------
+    async function renderAutopilot(gameId=null) {
+      const app=el('app');
+      app.innerHTML=`
+        <div class="mb-6"><p class="text-xs uppercase tracking-widest text-forest mb-2">Autopilot Rehearsal</p><h1 class="font-display text-3xl">Action Plan & Macro Export</h1><p class="text-slate-600">Generate a play loop, rehearse it live, and export as an iOS Shortcut.</p></div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="md:col-span-1 space-y-4">
+            <div class="card p-4"><label class="text-sm font-medium block mb-2">Game</label><select id="ap-game" class="w-full px-3 py-2 border border-slatewarm rounded-lg"></select></div>
+            <div class="card p-4"><label class="text-sm font-medium block mb-2">Objective</label><textarea id="ap-objective" rows="3" placeholder="e.g. Win a ranked match, defeat a boss" class="w-full px-3 py-2 border border-slatewarm rounded-lg"></textarea>
+              <label class="text-sm font-medium block mt-3 mb-2">Practice Duration</label><select id="ap-duration" class="w-full px-3 py-2 border border-slatewarm rounded-lg"><option value="5">5 minutes</option><option value="10" selected>10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select>
+              <label class="flex items-center gap-2 mt-3 text-sm font-medium"><input type="checkbox" id="ap-loop" class="w-4 h-4 accent-forest"> Continuous loop (plays until I stop)</label>
+              <button id="generate-plan-btn" class="btn-primary w-full mt-4 px-4 py-2 rounded-lg text-sm">Generate Plan</button>
+            </div>
+            <div class="card p-4"><h3 class="text-sm font-medium mb-2">Recent Sessions</h3><div id="ap-sessions"></div></div>
+            <div class="card p-4"><h3 class="text-sm font-medium mb-2">iOS Automation</h3><p class="text-xs text-slate-500 mb-3">Download a Shortcut that guides you through the current plan.</p><button id="export-shortcut-btn" class="btn-secondary w-full px-4 py-2 rounded-lg text-sm flex items-center justify-center gap-2">${icon('download','w-4 h-4')} Export as Shortcut</button></div>
+          </div>
+          <div class="md:col-span-2"><div id="plan-view" class="card p-6 min-h-[300px] flex items-center justify-center text-slate-500"><p>Select a game and objective, then generate an action plan.</p></div></div>
+        </div>`;
+      try{
+        const games=await db.list('games',{sort:'title'}); const select=el('ap-game'); const defaultId=gameId||(games.length?games[0].id:null);
+        select.innerHTML=games.map(g=>`<option value="${g.id}" ${defaultId===g.id?'selected':''}>${escapeHtml(g.title)}</option>`).join('');
+        const sessions=await db.list('sessions',{sort:'-created_at'}); const sessEl=el('ap-sessions');
+        if(!sessions.length) sessEl.innerHTML='<p class="text-sm text-slate-500">No sessions yet.</p>';
+        else sessEl.innerHTML=sessions.slice(0,5).map(s=>`<div class="py-1 text-sm ${s.status==='completed'?'text-forest':s.status==='running'?'text-gold':s.status==='paused'?'text-gold':'text-slate-600'}">${escapeHtml(s.game_title)} — ${s.status}</div>`).join('');
+        if(sessions.length>0 && !gameId){ const latest=sessions[0]; if(['running','paused'].includes(latest.status)){ renderRehearsalView(latest); if(latest.status==='running'&&!runningTimers[latest.id]) runRehearsalLoop(latest.id); } else renderPlanView(latest); }
+      }catch(e){ showToast('Failed to load autopilot','error'); }
+      renderAfter(()=>{ el('generate-plan-btn').addEventListener('click',generatePlan); el('export-shortcut-btn').addEventListener('click',exportCurrentShortcut); });
+    }
+    async function generatePlan(){ const gameId=el('ap-game').value; const objective=el('ap-objective').value.trim(); const duration=el('ap-duration').value; const loop=el('ap-loop').checked; if(!objective){ showToast('Please describe your objective','error'); return; } try{ const game=await db.get('games',gameId); const prompt=`Generate a step-by-step mobile gaming action plan for ${game.title}. Objective: "${objective}". Max duration ${duration} minutes. Return JSON array with objects {action: string, seconds: number} (each step 15-60 seconds). Only JSON.`; const raw=await askLLM(prompt,'You are a mobile game automation planner. Always return valid JSON only.'); let steps; try{ steps=JSON.parse(raw); if(!Array.isArray(steps)||steps.length===0) throw new Error('Invalid JSON'); } catch{ steps=raw.split('\n').filter(s=>s.trim()).map(s=>({action:s.trim(),seconds:30})); } const session=await db.create('sessions',{game_id:gameId,game_title:game.title,objective,duration_min:parseInt(duration)||10,steps:JSON.stringify(steps),status:'ready',current_step:0,loop,paused:false,created_at:new Date().toISOString()}); showToast('Plan generated and saved'); renderPlanView(session); const sessions=await db.list('sessions',{sort:'-created_at'}); const sessEl=el('ap-sessions'); if(sessEl) sessEl.innerHTML=sessions.slice(0,5).map(s=>`<div class="py-1 text-sm ${s.status==='completed'?'text-forest':s.status==='running'?'text-gold':s.status==='paused'?'text-gold':'text-slate-600'}">${escapeHtml(s.game_title)} — ${s.status}</div>`).join(''); }catch(e){ showToast('AI failed to generate plan. Please try again.','error'); } }
+    function renderPlanView(session){ const view=el('plan-view'); if(!view) return; let steps=[]; try{ steps=JSON.parse(session.steps||'[]'); }catch{} const totalSeconds=steps.reduce((a,s)=>a+(s.seconds||30),0); const isLoop=!!session.loop; view.innerHTML=`<div class="w-full"><div class="flex items-center justify-between mb-4"><h2 class="font-display text-xl">${escapeHtml(session.game_title)} · ${escapeHtml(session.objective)}</h2><span class="text-xs bg-ivory px-2 py-1 rounded-full">${steps.length} steps · ~${Math.round(totalSeconds/60)} min${isLoop?' · looping':''}</span></div><div class="space-y-2 mb-6">${steps.map((s,i)=>`<div class="flex items-start gap-3 p-3 rounded-lg border border-slatewarm ${session.current_step>i?'bg-ivory text-slate-500 line-through':session.current_step===i&&session.status==='running'?'bg-forest text-ivory':''}"><span class="text-sm font-mono w-6">${i+1}.</span><span class="text-sm flex-1">${escapeHtml(s.action)}</span><span class="text-xs text-slate-500">${s.seconds||30}s</span></div>`).join('')}</div><div class="flex flex-wrap gap-2"><button onclick="startAutopilotRehearsal('${session.id}')" class="btn-primary px-4 py-2 rounded-lg text-sm flex items-center gap-2">${icon('play','w-4 h-4')} Run Rehearsal</button><button onclick="copyMacro('${session.id}')" class="btn-secondary px-4 py-2 rounded-lg text-sm flex items-center gap-2">${icon('clipboard','w-4 h-4')} Copy Macro</button><button onclick="exportSessionShortcut('${session.id}')" class="btn-secondary px-4 py-2 rounded-lg text-sm flex items-center gap-2">${icon('download','w-4 h-4')} iOS Shortcut</button><button onclick="deleteSession('${session.id}')" class="btn-secondary px-4 py-2 rounded-lg text-sm text-red-600">Delete</button></div></div>`; renderAfter(()=>{}); }
+    function renderRehearsalView(session){ const view=el('plan-view'); if(!view) return; let steps=[]; try{ steps=JSON.parse(session.steps||'[]'); }catch{} const idx=session.current_step||0; const step=steps[idx]; const stepNum=idx+1; const total=steps.length; const progress=total?Math.round((idx/total)*100):0; const loopBadge=session.loop?'Looping':'Single Run'; const paused=session.paused?'Paused':''; view.innerHTML=`<div class="w-full flex flex-col h-full"><div class="flex items-center justify-between mb-3"><h2 class="font-display text-2xl">${escapeHtml(session.game_title)} — Live Rehearsal</h2><span class="text-xs bg-gold/20 text-gold px-2 py-1 rounded-full">${loopBadge} ${paused}</span></div><div class="bg-ivory rounded-lg p-6 mb-4"><p class="text-xs uppercase tracking-widest text-slate-500 mb-1">Step ${stepNum} of ${total}</p><h3 class="text-xl font-medium mb-2">${step?escapeHtml(step.action):'Waiting for next step...'}</h3><div class="flex items-center gap-2 text-sm text-slate-600"><i data-lucide="clock" class="w-4 h-4"></i><span>${step?(step.seconds||30)+'s remaining':'—'}</span></div></div><div class="w-full bg-slatewarm rounded-full h-2 mb-6"><div class="bg-forest h-2 rounded-full transition-all duration-500" style="width:${progress}%"></div></div><div class="flex flex-wrap gap-2"><button onclick="stopAutopilot('${session.id}')" class="btn-primary bg-red-700 hover:bg-red-800 px-4 py-2 rounded-lg text-sm flex items-center gap-2">${icon('square','w-4 h-4')} Stop</button><button onclick="pauseAutopilot('${session.id}')" class="btn-secondary px-4 py-2 rounded-lg text-sm flex items-center gap-2">${icon('pause','w-4 h-4')} Pause</button><button onclick="resumeAutopilot('${session.id}')" class="btn-secondary px-4 py-2 rounded-lg text-sm flex items-center gap-2">${icon('play','w-4 h-4')} Resume</button><button onclick="skipStep('${session.id}')" class="btn-secondary px-4 py-2 rounded-lg text-sm flex items-center gap-2">${icon('skip-forward','w-4 h-4')} Skip</button></div></div>`; renderAfter(()=>{}); }
+    async function startAutopilotRehearsal(sessionId){ try{ const session=await db.get('sessions',sessionId); if(!session) return; if(session.status==='running'&&!session.paused){ showToast('Rehearsal already running','info'); return; } if(session.status==='paused'||(session.status==='running'&&session.paused)){ await resumeAutopilot(sessionId); return; } if(runningTimers[sessionId]) return; await db.update('sessions',sessionId,{status:'running',current_step:0,started_at:new Date().toISOString(),paused:false}); showToast('Rehearsal started — follow the steps'); runRehearsalLoop(sessionId); }catch(e){ showToast('Failed to start','error'); } }
+    async function stopAutopilot(sessionId){ try{ if(runningTimers[sessionId]) delete runningTimers[sessionId]; await db.update('sessions',sessionId,{status:'stopped',paused:false}); showToast('Autopilot stopped'); const updated=await db.get('sessions',sessionId); if(updated.web_game_id){ currentWebSessionId=null; renderWebPlayer(updated.web_game_id); } else renderPlanView(updated); }catch(e){ showToast('Failed to stop','error'); } }
+    async function pauseAutopilot(sessionId){ try{ const session=await db.get('sessions',sessionId); if(session.status!=='running') return; await db.update('sessions',sessionId,{paused:true}); renderRehearsalView(await db.get('sessions',sessionId)); showToast('Paused'); }catch(e){ showToast('Failed to pause','error'); } }
+    async function resumeAutopilot(sessionId){ try{ const session=await db.get('sessions',sessionId); if(session.status!=='running'&&session.status!=='paused') return; await db.update('sessions',sessionId,{status:'running',paused:false}); if(!runningTimers[sessionId]) runRehearsalLoop(sessionId); renderRehearsalView(await db.get('sessions',sessionId)); showToast('Resumed'); }catch(e){ showToast('Failed to resume','error'); } }
+    async function skipStep(sessionId){ try{ const session=await db.get('sessions',sessionId); if(!session||session.status!=='running') return; let steps=[]; try{ steps=JSON.parse(session.steps||'[]'); }catch{} const next=(session.current_step||0)+1; if(next>=steps.length){ if(session.loop){ await db.update('sessions',sessionId,{current_step:0}); } else { await db.update('sessions',sessionId,{status:'completed',completed_at:new Date().toISOString()}); showToast('Rehearsal completed'); if(runningTimers[sessionId]) delete runningTimers[sessionId]; if(session.web_game_id) renderWebPlayer(session.web_game_id); else renderAutopilot(session.game_id); return; } } else { await db.update('sessions',sessionId,{current_step:next}); } renderRehearsalView(await db.get('sessions',sessionId)); }catch(e){ showToast('Failed to skip','error'); } }
+    async function runRehearsalLoop(sessionId){ if(runningTimers[sessionId]) return; runningTimers[sessionId]=true; try{ while(true){ if(!el('plan-view')) break; const session=await db.get('sessions',sessionId); if(!session||!['running','paused'].includes(session.status)) break; if(session.paused){ await new Promise(res=>setTimeout(res,500)); continue; } let steps=[]; try{ steps=JSON.parse(session.steps||'[]'); }catch{} const idx=session.current_step||0; if(idx>=steps.length){ if(session.loop){ await db.update('sessions',sessionId,{current_step:0}); renderRehearsalView(await db.get('sessions',sessionId)); continue; } else { await db.update('sessions',sessionId,{status:'completed',completed_at:new Date().toISOString()}); showToast('Rehearsal completed'); delete runningTimers[sessionId]; if(session.web_game_id) renderWebPlayer(session.web_game_id); else renderAutopilot(session.game_id); break; } } const step=steps[idx]; const durationMs=(step.seconds||30)*1000; renderRehearsalView(session); let elapsed=0; while(elapsed<durationMs){ await new Promise(res=>setTimeout(res,500)); const current=await db.get('sessions',sessionId); if(!current||!['running','paused'].includes(current.status)) break; if(current.paused) continue; elapsed+=500; } const updated=await db.get('sessions',sessionId); if(!updated||!['running','paused'].includes(updated.status)||updated.paused) continue; const nextIdx=idx+1; if(nextIdx>=steps.length){ if(updated.loop) await db.update('sessions',sessionId,{current_step:0}); else await db.update('sessions',sessionId,{current_step:nextIdx}); } else await db.update('sessions',sessionId,{current_step:nextIdx}); renderRehearsalView(await db.get('sessions',sessionId)); } }catch(e){ console.error(e); } finally { delete runningTimers[sessionId]; } }
+    async function copyMacro(sessionId){ try{ const session=await db.get('sessions',sessionId); let steps=[]; try{ steps=JSON.parse(session.steps||'[]'); }catch{} const macro=steps.map((s,i)=>`${i+1}. ${s.action} (${s.seconds}s)`).join('\n'); await navigator.clipboard.writeText(macro); showToast('Macro copied to clipboard'); }catch(e){ showToast('Could not copy','error'); } }
+    async function deleteSession(sessionId){ if(!confirm('Delete this session?')) return; try{ const session=await db.get('sessions',sessionId); await db.remove('sessions',sessionId); if(runningTimers[sessionId]) delete runningTimers[sessionId]; showToast('Session deleted'); if(session.web_game_id){ currentWebSessionId=null; renderWebPlayer(session.web_game_id); } else renderAutopilot(); }catch(e){ showToast('Failed to delete','error'); } }
+
+    // ---------- iOS Shortcut Generators ----------
+    function shortcutHeader(){ return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n    <key>WFWorkflowActions</key>\n    <array>`; }
+    function shortcutFooter(){ return `    </array>\n    <key>WFWorkflowClientVersion</key>\n    <string>1023.1</string>\n    <key>WFWorkflowMinimumClientVersion</key>\n    <integer>900</integer>\n    <key>WFWorkflowMinimumClientVersionString</key>\n    <string>900</string>\n    <key>WFWorkflowTypes</key>\n    <array><string>NCWidget</string><string>WatchKit</string></array>\n</dict>\n</plist>`; }
+    function actionShowResult(text){ return `        <dict><key>WFWorkflowActionIdentifier</key><string>is.workflow.actions.showresult</string><key>WFWorkflowActionParameters</key><dict><key>Text</key><string>${escapeXml(text)}</string></dict></dict>`; }
+    function actionWait(seconds){ return `        <dict><key>WFWorkflowActionIdentifier</key><string>is.workflow.actions.wait</string><key>WFWorkflowActionParameters</key><dict><key>WFDelayTime</key><real>${seconds}</real></dict></dict>`; }
+    function actionOpenURL(url){ return `        <dict><key>WFWorkflowActionIdentifier</key><string>is.workflow.actions.openurl</string><key>WFWorkflowActionParameters</key><dict><key>WFInput</key><string>${escapeXml(url)}</string></dict></dict>`; }
+    function escapeXml(str){ return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;'); }
+    function buildShortcut(actions){ let xml=shortcutHeader(); actions.forEach(a=>xml+=a+'\n'); xml+=shortcutFooter(); return xml; }
+    async function exportSessionShortcut(sessionId){ try{ const session=await db.get('sessions',sessionId); let steps=[]; try{ steps=JSON.parse(session.steps||'[]'); }catch{} const actions=[]; actions.push(actionShowResult(`PocketPilot Autopilot for ${session.game_title} — ${session.objective}`)); steps.forEach((s,i)=>{ actions.push(actionShowResult(`Step ${i+1}: ${s.action}`)); actions.push(actionWait(s.seconds||30)); }); if(session.loop) actions.push(actionShowResult('Loop complete. Restarting...')); else actions.push(actionShowResult('Autopilot complete. Great job!')); const xml=buildShortcut(actions); downloadBlob(xml,`PocketPilot-${session.game_title.replace(/[^a-z0-9]/gi,'-').toLowerCase()}.shortcut`,'text/xml'); showToast('Shortcut downloaded'); }catch(e){ showToast('Failed to export shortcut','error'); } }
+    async function exportCurrentShortcut(){ const sessions=await db.list('sessions',{sort:'-created_at',limit:1}); if(!sessions.length){ showToast('Generate a plan first','error'); return; } exportSessionShortcut(sessions[0].id); }
+
+    // ---------- Web Games & Player ----------
+    async function renderWebGames(webGameId=null){ if(webGameId){ await renderWebPlayer(webGameId); return; } const app=el('app'); app.innerHTML=`<div class="flex items-center justify-between mb-6"><div><p class="text-xs uppercase tracking-widest text-forest mb-2">Game Links & Player</p><h1 class="font-display text-3xl">Web Game Player</h1><p class="text-slate-600 mt-2">Add any playable web game link, then switch on Autopilot for a guided takeover inside the player.</p></div><button id="add-web-game-btn" class="btn-primary px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">${icon('plus','w-4 h-4')} Add Link</button></div><div class="grid grid-cols-1 lg:grid-cols-3 gap-4"><div class="card p-5 flex flex-col border-2 border-forest/20"><div class="flex items-center gap-3 mb-3"><div class="w-10 h-10 rounded-lg bg-forest text-ivory flex items-center justify-center">${icon('gamepad-2','w-5 h-5')}</div><div><h3 class="font-medium">Pocket Pong — Autopilot Demo</h3><p class="text-xs text-slate-500">Built-in · Autopilot truly plays</p></div></div><p class="text-sm text-slate-600 flex-1">See Autopilot take over a real game inside PocketPilot. Switch it on and watch it play.</p><button onclick="window.location.hash='#/webgames/pocket-pong'" class="btn-primary mt-4 px-3 py-2 rounded-lg text-sm flex items-center justify-center gap-2">${icon('play','w-4 h-4')} Try Demo</button></div><div id="web-game-list" class="col-span-1 lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4"></div></div>`; try{ const games=await db.list('web_games',{sort:'title'}); const list=el('web-game-list'); if(!games.length) list.innerHTML='<div class="col-span-full text-center py-12 text-slate-500">No web games yet. Add your first link to play with Autopilot.</div>'; else list.innerHTML=games.map(g=>`<div class="card p-5 flex flex-col"><div class="flex items-center gap-3"><div class="w-10 h-10 rounded-lg bg-ivory border border-slatewarm flex items-center justify-center">${icon(g.icon||'globe','w-5 h-5 text-forest')}</div><div class="min-w-0"><h3 class="font-medium truncate">${escapeHtml(g.title)}</h3><p class="text-xs text-slate-500 truncate">${escapeHtml(g.url)}</p></div></div><p class="text-sm text-slate-600 mt-2 flex-1">${escapeHtml(g.description||'')}</p><div class="flex gap-2 mt-4"><button onclick="window.location.hash='#/webgames/${g.id}'" class="btn-primary flex-1 px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1">${icon('play','w-4 h-4')} Play & Autopilot</button><button onclick="openWebGameModal('${g.id}')" class="btn-secondary px-3 py-2 rounded-lg text-xs">Edit</button><button onclick="deleteWebGame('${g.id}')" class="btn-secondary px-3 py-2 rounded-lg text-xs text-red-600">Delete</button></div></div>`).join(''); }catch(e){ showToast('Failed to load web games','error'); } renderAfter(()=>{ el('add-web-game-btn').addEventListener('click',()=>openWebGameModal()); }); }
+    async function openWebGameModal(webGameId=null){ let wg=null; if(webGameId){ try{ wg=await db.get('web_games',webGameId); }catch(e){ showToast('Not found','error'); return; } } const modal=el('modal'); modal.innerHTML=`<div class="fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4"><div class="bg-white rounded-lg p-6 w-full max-w-md"><h2 class="font-display text-xl mb-4">${webGameId?'Edit Web Game':'Add Web Game'}</h2><form id="web-game-form" class="space-y-4"><div><label class="text-sm font-medium block mb-1">Title</label><input id="wg-title" required class="w-full px-3 py-2 border border-slatewarm rounded-lg" value="${wg?escapeHtml(wg.title):''}"></div><div><label class="text-sm font-medium block mb-1">Game URL</label><input id="wg-url" required type="url" placeholder="https://example.com/game" class="w-full px-3 py-2 border border-slatewarm rounded-lg" value="${wg?escapeHtml(wg.url):''}"></div><div><label class="text-sm font-medium block mb-1">Description (optional)</label><textarea id="wg-desc" rows="2" class="w-full px-3 py-2 border border-slatewarm rounded-lg">${wg?escapeHtml(wg.description||''):''}</textarea></div><div class="flex gap-2 justify-end"><button type="button" onclick="closeModal()" class="btn-secondary px-4 py-2 rounded-lg text-sm">Cancel</button><button type="submit" class="btn-primary px-4 py-2 rounded-lg text-sm">${webGameId?'Save Changes':'Add Game'}</button></div></form></div></div>`; document.getElementById('web-game-form').addEventListener('submit',async(e)=>{ e.preventDefault(); const data={title:document.getElementById('wg-title').value.trim(),url:document.getElementById('wg-url').value.trim(),description:document.getElementById('wg-desc').value.trim()}; if(!webGameId) data.icon='globe'; try{ if(webGameId) await db.update('web_games',webGameId,data); else await db.create('web_games',data); closeModal(); showToast(webGameId?'Web game updated':'Web game added'); renderWebGames(); }catch(e){ showToast('Failed to save web game','error'); } }); renderAfter(()=>{}); }
+    async function deleteWebGame(webGameId){ if(!confirm('Delete this web game link?')) return; try{ const sessions=await db.list('sessions'); for(const s of sessions.filter(s=>s.web_game_id===webGameId)) await db.remove('sessions',s.id); await db.remove('web_games',webGameId); showToast('Web game deleted'); renderWebGames(); }catch(e){ showToast('Failed to delete','error'); } }
+    async function renderWebPlayer(webGameId){ let wg; try{ wg=await db.get('web_games',webGameId); }catch(e){ showToast('Web game not found','error'); window.location.hash='#/webgames'; return; } const app=el('app'); app.innerHTML=`<div class="mb-6 flex items-center justify-between"><button onclick="window.location.hash='#/webgames'" class="btn-secondary px-3 py-2 rounded-lg text-sm flex items-center gap-2">${icon('arrow-left','w-4 h-4')} Back</button><div class="text-center flex-1"><h1 class="font-display text-2xl">${escapeHtml(wg.title)}</h1><p class="text-xs text-slate-500">Web Game Player</p></div><button onclick="window.open('${escapeHtml(wg.url)}','_blank')" class="btn-secondary px-3 py-2 rounded-lg text-sm flex items-center gap-2">${icon('external-link','w-4 h-4')} Open</button></div><div class="grid grid-cols-1 lg:grid-cols-3 gap-6"><div class="lg:col-span-2 space-y-4"><div class="card overflow-hidden"><div class="relative w-full" style="padding-bottom:56.25%;"><iframe id="game-iframe" class="absolute inset-0 w-full h-full" src="${escapeHtml(wg.url)}" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock" loading="lazy" allow="autoplay; fullscreen"></iframe></div><div class="p-3 bg-ivory flex items-center justify-between"><p class="text-xs text-slate-500">If the game doesn't load here, use "Open" to play in a new tab.</p><button onclick="reloadGameFrame()" class="btn-secondary px-3 py-2 rounded-lg text-xs">Reload</button></div></div><div class="card p-4"><h2 class="font-display text-lg mb-3">Autopilot Plan</h2><div id="plan-view" class="min-h-[200px]"></div></div></div><div class="lg:col-span-1"><div class="card p-4"><h2 class="font-display text-lg mb-3">Autopilot Controls</h2><div class="space-y-3"><div><label class="text-sm font-medium block mb-1">Objective</label><textarea id="web-objective" rows="2" placeholder="e.g. Win a match" class="w-full px-3 py-2 border border-slatewarm rounded-lg"></textarea></div><div><label class="text-sm font-medium block mb-1">Duration</label><select id="web-duration" class="w-full px-3 py-2 border border-slatewarm rounded-lg"><option value="5">5 minutes</option><option value="10" selected>10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></div><label class="flex items-center gap-2 text-sm font-medium"><input type="checkbox" id="web-loop" class="w-4 h-4 accent-forest"> Continuous loop</label><button id="web-generate-btn" class="btn-primary w-full px-4 py-2 rounded-lg text-sm">Generate Plan</button></div></div></div></div>`; renderAfter(()=>{ el('web-generate-btn').addEventListener('click',()=>generateWebPlan(webGameId)); loadActiveWebSession(webGameId); }); }
+    async function loadActiveWebSession(webGameId){ try{ const sessions=await db.list('sessions',{sort:'-created_at'}); const active=sessions.find(s=>s.web_game_id===webGameId&&['ready','running','paused'].includes(s.status)); if(active){ currentWebSessionId=active.id; if(['running','paused'].includes(active.status)){ renderRehearsalView(active); if(active.status==='running'&&!runningTimers[active.id]) runRehearsalLoop(active.id); } else renderPlanView(active); const objInput=el('web-objective'); if(objInput) objInput.value=active.objective||''; } else { currentWebSessionId=null; const view=el('plan-view'); if(view) view.innerHTML='<p class="text-slate-500 text-center">Generate an Autopilot plan to start.</p>'; } }catch(e){} }
+    async function generateWebPlan(webGameId){ const objective=el('web-objective').value.trim(); const duration=el('web-duration').value; const loop=el('web-loop').checked; if(!objective){ showToast('Please describe your objective','error'); return; } try{ const wg=await db.get('web_games',webGameId); const prompt=`Generate a step-by-step play plan for the web game ${wg.title}. Objective: "${objective}". Max duration ${duration} minutes. Return JSON array of objects {action: string, seconds: number} (each step 15-60 seconds). Only JSON.`; const raw=await askLLM(prompt,'You are a game autopilot planner. Always return valid JSON only.'); let steps; try{ steps=JSON.parse(raw); if(!Array.isArray(steps)||steps.length===0) throw new Error('Invalid JSON'); } catch{ steps=raw.split('\n').filter(s=>s.trim()).map(s=>({action:s.trim(),seconds:30})); } const session=await db.create('sessions',{web_game_id:webGameId,game_id:null,game_title:wg.title,objective,duration_min:parseInt(duration)||10,steps:JSON.stringify(steps),status:'ready',current_step:0,loop,paused:false,created_at:new Date().toISOString()}); currentWebSessionId=session.id; showToast('Plan generated and saved'); renderPlanView(session); }catch(e){ showToast('AI failed to generate plan. Please try again.','error'); } }
+    function reloadGameFrame(){ const iframe=el('game-iframe'); if(iframe) iframe.src=iframe.src; }
+
+    // ---------- Pocket Pong Autopilot Demo ----------
+    let pongState={canvas:null,ctx:null,width:800,height:450,leftPaddle:{x:20,y:175,w:12,h:100},rightPaddle:{x:768,y:175,w:12,h:100},ball:{x:400,y:225,r:10,vx:200,vy:100},scores:{left:0,right:0},running:false,autopilot:false,lastTimestamp:0,aiSpeed:220,ballSpeed:300};
+    async function renderPongAutopilot(){ const app=el('app'); app.innerHTML=`<div class="mb-6 flex items-center justify-between"><button onclick="window.location.hash='#/webgames'" class="btn-secondary px-3 py-2 rounded-lg text-sm flex items-center gap-2">${icon('arrow-left','w-4 h-4')} Back</button><h1 class="font-display text-2xl">Pocket Pong — Autopilot Demo</h1><div class="w-20"></div></div><div class="card p-4 md:p-6"><div class="flex flex-col lg:flex-row gap-6"><div class="flex-1"><div class="relative w-full" style="padding-bottom:56.25%;"><canvas id="pong-canvas" class="absolute inset-0 w-full h-full bg-ink rounded-lg"></canvas><div id="pong-start-overlay" class="absolute inset-0 flex items-center justify-center"><button id="pong-start-btn" class="btn-primary px-6 py-3 rounded-lg text-lg">Start Game</button></div></div><div class="mt-4 flex items-center justify-between"><div class="flex items-center gap-2 text-sm"><span class="w-3 h-3 bg-forest rounded-full"></span> Player</div><div id="pong-score" class="font-display text-2xl">0 : 0</div><div class="flex items-center gap-2 text-sm">AI <span class="w-3 h-3 bg-gold rounded-full"></span></div></div></div><div class="w-full lg:w-64 space-y-4"><div class="card p-4 bg-ivory"><h2 class="font-display text-lg mb-2">Autopilot Takeover</h2><p class="text-xs text-slate-500 mb-3">Switch on and PocketPilot will actually play both paddles, automatically, until you switch it off.</p><label class="flex items-center justify-between cursor-pointer"><span class="text-sm font-medium">Autopilot On</span><input type="checkbox" id="pong-autopilot-toggle" class="w-5 h-5 accent-forest" onchange="togglePongAutopilot()"></label></div><div class="card p-4 bg-ivory"><h2 class="font-display text-lg mb-2">Controls</h2><p class="text-xs text-slate-500">Autopilot off: move your finger or mouse on the left half to control the left paddle. Autopilot on: PocketPilot controls both.</p><button id="pong-reset-btn" class="btn-secondary w-full mt-3 px-4 py-2 rounded-lg text-sm">Reset Game</button></div></div></div></div>`; renderAfter(()=>{ setupPongCanvas(); el('pong-start-btn').addEventListener('click',startPongGame); el('pong-reset-btn').addEventListener('click',resetPong); }); }
+    function setupPongCanvas(){ const canvas=el('pong-canvas'); if(!canvas) return; pongState.canvas=canvas; canvas.width=pongState.width; canvas.height=pongState.height; pongState.ctx=canvas.getContext('2d'); canvas.addEventListener('pointermove',handlePongPointer); canvas.addEventListener('pointerdown',handlePongPointer); resetBall(); drawPong(); }
+    function handlePongPointer(e){ if(!pongState.running||pongState.autopilot) return; const rect=pongState.canvas.getBoundingClientRect(); const scaleX=pongState.width/rect.width; const scaleY=pongState.height/rect.height; const canvasX=(e.clientX-rect.left)*scaleX; const canvasY=(e.clientY-rect.top)*scaleY; if(canvasX<pongState.width/2){ pongState.leftPaddle.y=canvasY-pongState.leftPaddle.h/2; clampPongPaddles(); } }
+    function clampPongPaddles(){ pongState.leftPaddle.y=Math.max(0,Math.min(pongState.height-pongState.leftPaddle.h,pongState.leftPaddle.y)); pongState.rightPaddle.y=Math.max(0,Math.min(pongState.height-pongState.rightPaddle.h,pongState.rightPaddle.y)); }
+    function resetBall(){ pongState.ball.x=pongState.width/2; pongState.ball.y=pongState.height/2; const angle=(Math.random()*0.5-0.25); const direction=Math.random()<0.5?1:-1; pongState.ball.vx=direction*pongState.ballSpeed*Math.cos(angle); pongState.ball.vy=pongState.ballSpeed*Math.sin(angle); }
+    function startPongGame(){ const overlay=el('pong-start-overlay'); if(overlay) overlay.remove(); pongState.running=true; pongState.lastTimestamp=0; resetBall(); requestAnimationFrame(pongLoop); }
+    function resetPong(){ pongState.scores={left:0,right:0}; pongState.leftPaddle.y=pongState.height/2-pongState.leftPaddle.h/2; pongState.rightPaddle.y=pongState.height/2-pongState.rightPaddle.h/2; resetBall(); updatePongScore(); drawPong(); }
+    function togglePongAutopilot(){ pongState.autopilot=el('pong-autopilot-toggle').checked; }
+    function updatePong(dt){ if(!pongState.running) return; const rightTarget=pongState.ball.y-pongState.rightPaddle.h/2; const rightDiff=rightTarget-pongState.rightPaddle.y; const maxRightMove=pongState.aiSpeed*dt; pongState.rightPaddle.y+=Math.abs(rightDiff)<maxRightMove?rightDiff:(rightDiff>0?maxRightMove:-maxRightMove); if(pongState.autopilot){ const leftTarget=pongState.ball.y-pongState.leftPaddle.h/2; const leftDiff=leftTarget-pongState.leftPaddle.y; const maxLeftMove=pongState.aiSpeed*dt; pongState.leftPaddle.y+=Math.abs(leftDiff)<maxLeftMove?leftDiff:(leftDiff>0?maxLeftMove:-maxLeftMove); } clampPongPaddles(); pongState.ball.x+=pongState.ball.vx*dt; pongState.ball.y+=pongState.ball.vy*dt; if(pongState.ball.y-pongState.ball.r<=0||pongState.ball.y+pongState.ball.r>=pongState.height){ pongState.ball.vy*=-1; pongState.ball.y=Math.max(pongState.ball.r,Math.min(pongState.height-pongState.ball.r,pongState.ball.y)); } if(pongState.ball.vx<0&&pongState.ball.x-pongState.ball.r<=pongState.leftPaddle.x+pongState.leftPaddle.w&&pongState.ball.x-pongState.ball.r>pongState.leftPaddle.x&&pongState.ball.y>=pongState.leftPaddle.y&&pongState.ball.y<=pongState.leftPaddle.y+pongState.leftPaddle.h){ pongState.ball.vx=Math.abs(pongState.ball.vx); } if(pongState.ball.vx>0&&pongState.ball.x+pongState.ball.r>=pongState.rightPaddle.x&&pongState.ball.x+pongState.ball.r<pongState.rightPaddle.x+pongState.rightPaddle.w&&pongState.ball.y>=pongState.rightPaddle.y&&pongState.ball.y<=pongState.rightPaddle.y+pongState.rightPaddle.h){ pongState.ball.vx=-Math.abs(pongState.ball.vx); } if(pongState.ball.x<0){ pongState.scores.right++; resetBall(); updatePongScore(); } else if(pongState.ball.x>pongState.width){ pongState.scores.left++; resetBall(); updatePongScore(); } }
+    function drawPong(){ const ctx=pongState.ctx; if(!ctx) return; ctx.clearRect(0,0,pongState.width,pongState.height); ctx.fillStyle='#1A1F2E'; ctx.fillRect(0,0,pongState.width,pongState.height); ctx.strokeStyle='rgba(255,255,255,0.2)'; ctx.setLineDash([10,10]); ctx.beginPath(); ctx.moveTo(pongState.width/2,0); ctx.lineTo(pongState.width/2,pongState.height); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle='#F7F4EF'; ctx.fillRect(pongState.leftPaddle.x,pongState.leftPaddle.y,pongState.leftPaddle.w,pongState.leftPaddle.h); ctx.fillRect(pongState.rightPaddle.x,pongState.rightPaddle.y,pongState.rightPaddle.w,pongState.rightPaddle.h); ctx.fillStyle='#B8873A'; ctx.beginPath(); ctx.arc(pongState.ball.x,pongState.ball.y,pongState.ball.r,0,Math.PI*2); ctx.fill(); }
+    function updatePongScore(){ const scoreEl=el('pong-score'); if(scoreEl) scoreEl.textContent=`${pongState.scores.left} : ${pongState.scores.right}`; }
+    function pongLoop(timestamp){ if(!pongState.running) return; const dt=Math.min(0.05,(timestamp-(pongState.lastTimestamp||timestamp))/1000); pongState.lastTimestamp=timestamp; updatePong(dt); drawPong(); requestAnimationFrame(pongLoop); }
+
+    // ---------- Phone Care ----------
+    async function renderPhoneCare(){ const app=el('app'); app.innerHTML=`<div class="mb-6"><p class="text-xs uppercase tracking-widest text-forest mb-2">Phone Care</p><h1 class="font-display text-3xl">Optimize for Peak Play</h1><p class="text-slate-600 mt-2">A checklist to get your device game-ready in under five minutes.</p></div><div class="grid grid-cols-1 md:grid-cols-2 gap-4"><div id="care-tasks" class="space-y-3"></div><div class="space-y-4"><div class="card p-6"><h2 class="font-display text-xl mb-4">Automation Recipes</h2><div class="space-y-4 text-sm"><div class="flex items-start gap-3"><i data-lucide="zap" class="w-5 h-5 text-forest shrink-0"></i><p><strong>Gaming Mode script:</strong> Enable DND, set brightness 70%, clear RAM, launch your game.</p></div><div class="flex items-start gap-3"><i data-lucide="wifi" class="w-5 h-5 text-forest shrink-0"></i><p><strong>Network stabilizer:</strong> Prefer Wi-Fi, disable background downloads, test ping before ranked.</p></div><div class="flex items-start gap-3"><i data-lucide="battery" class="w-5 h-5 text-forest shrink-0"></i><p><strong>Battery saver:</strong> Lower refresh rate to 60Hz, close social apps, enable power saving.</p></div></div><button id="export-care-shortcut-btn" class="btn-secondary w-full mt-4 px-4 py-2 rounded-lg text-sm flex items-center justify-center gap-2">${icon('download','w-4 h-4')} Export Gaming Mode Shortcut</button></div><div class="card p-6"><h2 class="font-display text-xl mb-4">Free Up Space</h2><p class="text-sm text-slate-600 mb-4">Use these deep links to jump straight into iPhone storage and clean up manually.</p><div class="space-y-2"><button onclick="openIOSSettings('general')" class="btn-secondary w-full px-4 py-2 rounded-lg text-sm flex items-center gap-2">${icon('settings','w-4 h-4')} Open iPhone Storage</button><button onclick="openIOSSettings('battery')" class="btn-secondary w-full px-4 py-2 rounded-lg text-sm flex items-center gap-2">${icon('battery','w-4 h-4')} Open Battery Settings</button><button onclick="openIOSSettings('wifi')" class="btn-secondary w-full px-4 py-2 rounded-lg text-sm flex items-center gap-2">${icon('wifi','w-4 h-4')} Open Wi-Fi Settings</button><p class="text-xs text-slate-500">Note: Web apps cannot delete files automatically. These links open the right settings panels for you.</p></div></div></div></div>`; try{ const tasks=await db.list('care_tasks',{sort:'category'}); const container=el('care-tasks'); if(!tasks.length) container.innerHTML='<div class="card p-6 text-center text-slate-500 col-span-full">No tasks yet.</div>'; else container.innerHTML=tasks.map(t=>`<div class="card p-4 flex items-start gap-3 ${t.done?'bg-ivory':''}"><input type="checkbox" ${t.done?'checked':''} onchange="toggleCareTask('${t.id}', this.checked)" class="mt-1 w-4 h-4 accent-forest"><div class="flex-1"><p class="font-medium text-sm ${t.done?'line-through text-slate-500':''}">${escapeHtml(t.title)}</p><p class="text-xs text-slate-500 mt-1">${escapeHtml(t.instructions)}</p><p class="text-xs text-slate-400 mt-1">${escapeHtml(t.category)}</p></div></div>`).join(''); }catch(e){ showToast('Failed to load phone care','error'); } renderAfter(()=>{ el('export-care-shortcut-btn').addEventListener('click',exportPhoneCareShortcut); }); }
+    async function toggleCareTask(taskId,done){ try{ await db.update('care_tasks',taskId,{done}); showToast(done?'Task completed':'Task reopened'); renderPhoneCare(); }catch(e){ showToast('Failed to update','error'); } }
+    async function exportPhoneCareShortcut(){ try{ const tasks=await db.list('care_tasks'); const actions=[]; actions.push(actionShowResult('PocketPilot Gaming Mode')); tasks.forEach((t,i)=>{ actions.push(actionShowResult(`Step ${i+1}: ${t.title} — ${t.instructions}`)); actions.push(actionWait(5)); }); actions.push(actionShowResult('All done! Enjoy your game.')); const xml=buildShortcut(actions); downloadBlob(xml,'PocketPilot-Gaming-Mode.shortcut','text/xml'); showToast('Shortcut downloaded'); }catch(e){ showToast('Failed to export shortcut','error'); } }
+    function openIOSSettings(target){ const maps={general:'prefs:root=General&path=STORAGE_MGMT',battery:'prefs:root=BATTERY_USAGE',wifi:'prefs:root=WIFI'}; const url=maps[target]; if(!url) return; try{ window.location.href=url; }catch(e){ showToast('Open Settings manually on your iPhone','info'); } setTimeout(()=>{ showToast('If nothing opened, go to Settings > General > iPhone Storage','info'); },1500); }
+
+    // ---------- Trading Desk ----------
+    async function getTradingSettings(){ try{ const s=await db.list('trading_settings'); return s[0]||null; }catch(e){ return null; } }
+    async function getPaperAccount(){ try{ const a=await db.list('paper_account'); if(a.length) return a[0]; const created=await db.create('paper_account',{balance:10000,initial_balance:10000}); return created; }catch(e){ return {balance:10000,initial_balance:10000}; } }
+    async function getPositions(){ try{ return await db.list('paper_positions',{sort:'symbol'}); }catch(e){ return []; } }
+    async function updatePosition(symbol, name, quantity, entryPrice, type='buy') {
+      try {
+        const positions = await db.list('paper_positions');
+        let pos = positions.find(p=>p.symbol===symbol);
+        if (type==='buy') {
+          if (!pos) pos = await db.create('paper_positions',{symbol, name, quantity:0, entry_price:0, current_price:entryPrice, updated_at:new Date().toISOString()});
+          const newQty = (pos.quantity||0) + quantity;
+          const newEntry = ((pos.entry_price||0)*(pos.quantity||0) + entryPrice*quantity) / newQty;
+          await db.update('paper_positions',pos.id,{quantity:newQty, entry_price:newEntry, current_price:entryPrice, updated_at:new Date().toISOString()});
+        } else {
+          if (!pos) return false;
+          const newQty = pos.quantity - quantity;
+          if (newQty < 0) return false;
+          if (newQty === 0) await db.remove('paper_positions',pos.id);
+          else await db.update('paper_positions',pos.id,{quantity:newQty, current_price:entryPrice, updated_at:new Date().toISOString()});
+        }
+        return true;
+      } catch(e) { return false; }
+    }
+    async function createPaperOrder(symbol, side, quantity, price, reason){
+      try {
+        await db.create('paper_orders',{symbol, side, quantity, price, reason, status:'filled', created_at:new Date().toISOString()});
+        showToast(`${side.toUpperCase()} ${quantity} ${symbol} @ $${price.toFixed(2)}`, 'info');
+      } catch(e){ showToast('Failed to log order','error'); }
+    }
+    async function executePaperTrade(symbol, side, quantity, price, reason) {
+      const account = await getPaperAccount();
+      const cost = price * quantity;
+      if (side === 'buy') {
+        if (account.balance < cost) { showToast('Insufficient paper balance','error'); return false; }
+        await db.update('paper_account', account.id, {balance: account.balance - cost});
+        await updatePosition(symbol, symbol.replace('USDT',''), quantity, price, 'buy');
+      } else {
+        const positions = await getPositions();
+        const pos = positions.find(p=>p.symbol===symbol);
+        if (!pos || pos.quantity < quantity) { showToast('Not enough held to sell','error'); return false; }
+        await db.update('paper_account', account.id, {balance: account.balance + cost});
+        await updatePosition(symbol, symbol.replace('USDT',''), quantity, price, 'sell');
+      }
+      await createPaperOrder(symbol, side, quantity, price, reason);
+      await refreshTradingUI();
+      return true;
+    }
+    async function fetchCryptoPrices(ids=['bitcoin','ethereum','solana','cardano']) {
+      try {
+        const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids.join(',')}&vs_currencies=usd&include_24hr_change=true`);
+        if (!res.ok) throw new Error('CoinGecko error');
+        return await res.json();
+      } catch(e) { return null; }
+    }
+    async function fetchForexRates() {
+      try {
+        const res = await fetch('https://api.frankfurter.app/latest?from=USD&to=EUR,GBP,JPY,CHF,AUD,CAD');
+        if (!res.ok) throw new Error('Forex error');
+        const data = await res.json();
+        return data.rates;
+      } catch(e) { return null; }
+    }
+    async function renderTrading(subpage='overview') {
+      const app = el('app');
+      app.innerHTML = `
+        <div class="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <p class="text-xs uppercase tracking-widest text-forest mb-2">Expert Trading Desk</p>
+            <h1 class="font-display text-3xl">Trading Copilot & Autopilot</h1>
+            <p class="text-slate-600 mt-2">Paper trading with live market data, AI analysis, and autonomous trade execution.</p>
+          </div>
+          <div class="flex gap-2">
+            <button class="btn-secondary px-4 py-2 rounded-lg text-sm ${subpage==='overview'?'text-forest border-forest':''}" onclick="window.location.hash='#/trading'">Overview</button>
+            <button class="btn-secondary px-4 py-2 rounded-lg text-sm ${subpage==='copilot'?'text-forest border-forest':''}" onclick="window.location.hash='#/trading/copilot'">Copilot</button>
+            <button class="btn-secondary px-4 py-2 rounded-lg text-sm ${subpage==='orders'?'text-forest border-forest':''}" onclick="window.location.hash='#/trading/orders'">Orders</button>
+            <button class="btn-secondary px-4 py-2 rounded-lg text-sm ${subpage==='connect'?'text-forest border-forest':''}" onclick="window.location.hash='#/trading/connect'">Connect Broker</button>
+          </div>
+        </div>
+        <div id="trading-content"></div>`;
+      renderAfter(()=>{});
+      if (subpage === 'overview') await renderTradingOverview();
+      else if (subpage === 'copilot') await renderTradingCopilot();
+      else if (subpage === 'orders') await renderTradingOrders();
+      else if (subpage === 'connect') await renderTradingConnect();
+    }
+    async function renderTradingOverview() {
+      const container = el('trading-content');
+      if (!container) return;
+      container.innerHTML = `<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="card p-6">
+          <h2 class="font-display text-xl mb-4">Portfolio</h2>
+          <div id="portfolio-summary"></div>
+          <div id="positions-list" class="mt-4 space-y-2"></div>
+        </div>
+        <div class="card p-6">
+          <h2 class="font-display text-xl mb-4">Live Markets</h2>
+          <div id="crypto-markets" class="space-y-3"></div>
+          <div id="forex-markets" class="mt-4 space-y-3"></div>
+        </div>
+        <div class="card p-6">
+          <h2 class="font-display text-xl mb-4">Autopilot</h2>
+          <p class="text-sm text-slate-600 mb-4">Switch on to let the AI trade your paper account automatically.</p>
+          <label class="flex items-center justify-between cursor-pointer p-3 border border-slatewarm rounded-lg">
+            <span class="font-medium">Trade for me</span>
+            <input type="checkbox" id="trading-autopilot-toggle" onchange="toggleTradingAutopilot(this.checked)" class="w-5 h-5 accent-forest">
+          </label>
+          <div class="mt-4 p-3 bg-ivory rounded-lg text-sm">
+            <p class="text-xs text-slate-500">Strategy: The AI monitors markets, technicals, and portfolio risk – then executes paper trades only when confident.</p>
+          </div>
+        </div>
+      </div>`;
+      await refreshTradingUI();
+      const settings = await getTradingSettings();
+      if (settings?.autopilot_enabled) {
+        const toggle = el('trading-autopilot-toggle');
+        if (toggle) toggle.checked = true;
+      }
+    }
+    async function refreshTradingUI() {
+      const account = await getPaperAccount();
+      const positions = await getPositions();
+      const summary = el('portfolio-summary');
+      if (summary) {
+        const pnl = account.balance - account.initial_balance;
+        summary.innerHTML = `<p class="font-display text-3xl">$${account.balance.toFixed(2)}</p><p class="text-xs text-slate-500 mt-1">Paper balance · P&L $${pnl.toFixed(2)}</p>`;
+      }
+      const posList = el('positions-list');
+      if (posList) {
+        if (!positions.length) posList.innerHTML = '<p class="text-sm text-slate-500">No open positions.</p>';
+        else posList.innerHTML = positions.map(p=>`<div class="flex justify-between items-center py-2 border-b border-slatewarm last:border-0"><span class="text-sm font-medium">${escapeHtml(p.symbol)}</span><span class="text-xs">${p.quantity} @ $${(p.entry_price||0).toFixed(2)}</span></div>`).join('');
+      }
+      const cryptos = await fetchCryptoPrices();
+      const cryptoEl = el('crypto-markets');
+      if (cryptoEl) {
+        if (!cryptos) cryptoEl.innerHTML = '<p class="text-sm text-slate-500">Live market data unavailable. Check your connection.</p>';
+        else {
+          cryptoEl.innerHTML = Object.entries(cryptos).map(([id,data])=>`<div class="flex justify-between items-center"><span class="text-sm font-medium">${id.toUpperCase()}</span><span class="text-sm">$${data.usd.toLocaleString()}</span><span class="text-xs ${data.usd_24h_change>=0?'text-forest':'text-red-600'}">${data.usd_24h_change.toFixed(2)}%</span></div>`).join('');
+        }
+      }
+      const forex = await fetchForexRates();
+      const forexEl = el('forex-markets');
+      if (forexEl) {
+        if (!forex) forexEl.innerHTML = '<p class="text-sm text-slate-500">Forex data unavailable.</p>';
+        else {
+          forexEl.innerHTML = Object.entries(forex).map(([ccy,rate])=>`<div class="flex justify-between items-center"><span class="text-sm font-medium">USD/${ccy}</span><span class="text-sm">${rate.toFixed(4)}</span></div>`).join('');
+        }
+      }
+    }
+    async function renderTradingCopilot() {
+      const container = el('trading-content');
+      if (!container) return;
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="lg:col-span-2 card flex flex-col h-[500px]">
+            <div id="trading-chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+            <form id="trading-chat-form" class="border-t border-slatewarm p-4 flex gap-2">
+              <input id="trading-chat-input" placeholder="Ask for analysis, execute a paper trade, or switch on autopilot..." class="flex-1 px-3 py-2 border border-slatewarm rounded-lg">
+              <button type="button" id="trading-voice-btn" class="btn-secondary px-3 py-2 rounded-lg voice-btn" aria-label="Voice input">${icon('mic','w-4 h-4')}</button>
+              <button type="button" class="btn-secondary px-3 py-2 rounded-lg speaker-btn" onclick="toggleVoiceOutput()" aria-label="Voice output">${icon(voiceEnabled?'volume-2':'volume-x','w-4 h-4')}</button>
+              <button type="submit" class="btn-primary px-4 py-2 rounded-lg" aria-label="Send">${icon('send','w-4 h-4')}</button>
+            </form>
+          </div>
+          <div class="card p-4">
+            <h2 class="font-display text-lg mb-3">Quick Trade</h2>
+            <div class="space-y-3">
+              <div><label class="text-sm font-medium block mb-1">Symbol</label><input id="quick-symbol" placeholder="BTCUSDT" class="w-full px-3 py-2 border border-slatewarm rounded-lg" value="BTCUSDT"></div>
+              <div><label class="text-sm font-medium block mb-1">Quantity</label><input id="quick-qty" type="number" step="0.001" value="0.01" class="w-full px-3 py-2 border border-slatewarm rounded-lg"></div>
+              <div><label class="text-sm font-medium block mb-1">Price (USDT)</label><input id="quick-price" type="number" step="0.01" value="65000" class="w-full px-3 py-2 border border-slatewarm rounded-lg"></div>
+              <div class="flex gap-2">
+                <button onclick="quickPaperTrade('buy')" class="btn-primary flex-1 px-3 py-2 rounded-lg text-sm">Buy</button>
+                <button onclick="quickPaperTrade('sell')" class="btn-secondary flex-1 px-3 py-2 rounded-lg text-sm">Sell</button>
+              </div>
+              <div class="pt-3 border-t border-slatewarm">
+                <label class="flex items-center justify-between cursor-pointer"><span class="text-sm font-medium">Autopilot trade</span><input type="checkbox" id="trading-autopilot-toggle2" onchange="toggleTradingAutopilot(this.checked)" class="w-5 h-5 accent-forest"></label>
+              </div>
+            </div>
+          </div>
+        </div>`;
+      renderAfter(()=>{
+        const form = el('trading-chat-form');
+        form.addEventListener('submit', async(e)=>{
+          e.preventDefault(); const input=el('trading-chat-input'); const text=input.value.trim(); if(!text) return; input.value=''; await sendTradingChat(text);
+        });
+        const voiceBtn = el('trading-voice-btn');
+        if (voiceBtn) voiceBtn.addEventListener('click',()=>toggleVoiceInput('trading'));
+        loadTradingChat();
+        updateSpeakerButtons();
+        getTradingSettings().then(s=>{ if(s?.autopilot_enabled){ const t=el('trading-autopilot-toggle2'); if(t) t.checked=true; } });
+      });
+    }
+    async function loadTradingChat() {
+      const container = el('trading-chat-messages');
+      if (!container) return;
+      try {
+        const messages = await db.list('trading_chat_messages',{sort:'created_at'});
+        if (!messages.length) container.innerHTML = '<p class="text-sm text-slate-500 text-center mt-8">Ask me to analyze BTC, execute a paper trade, or switch on autopilot.</p>';
+        else {
+          container.innerHTML = messages.map(m=>`<div class="${m.role==='user'?'text-right':'text-left'}"><div class="inline-block max-w-[80%] px-4 py-2 rounded-lg ${m.role==='user'?'bg-forest text-ivory':'bg-ivory border border-slatewarm'}"><p class="text-sm whitespace-pre-wrap">${escapeHtml(m.text)}</p></div></div>`).join('');
+          container.scrollTop = container.scrollHeight;
+        }
+      } catch(e){ /* ignore */ }
+    }
+    async function sendTradingChat(text) {
+      const container = el('trading-chat-messages');
+      if (!container) return;
+      const userBubble = document.createElement('div'); userBubble.className='text-right'; userBubble.innerHTML=`<div class="inline-block max-w-[80%] px-4 py-2 rounded-lg bg-forest text-ivory"><p class="text-sm">${escapeHtml(text)}</p></div>`;
+      container.appendChild(userBubble);
+      const typing = document.createElement('div'); typing.className='text-left'; typing.innerHTML=`<div class="inline-block px-4 py-2 rounded-lg bg-ivory border border-slatewarm"><p class="text-sm">Analyzing market…</p></div>`;
+      container.appendChild(typing); container.scrollTop=container.scrollHeight;
+      try {
+        await db.create('trading_chat_messages',{role:'user',text});
+        const account = await getPaperAccount();
+        const positions = await getPositions();
+        const systemPrompt = `You are an expert trading copilot covering forex and crypto. You have a paper trading account with $${account.balance.toFixed(2)} and positions: ${JSON.stringify(positions)}. You can give analysis, execute paper trades, and decide when to trade. Be concise and specific. If asked to trade, suggest a clear action with symbol, side, quantity and price if given.`;
+        const response = await askLLM(text, systemPrompt);
+        await db.create('trading_chat_messages',{role:'assistant',text:response});
+        if (el('trading-chat-messages')) loadTradingChat();
+        speakText(response);
+        // If user asked to autopilot, enable it
+        if (/autopilot|trade for me|take over|switch on/i.test(text)) {
+          await toggleTradingAutopilot(true);
+          await db.create('trading_chat_messages',{role:'assistant',text:'Autopilot trading is now ON. I will monitor markets and execute paper trades automatically.'});
+          if (el('trading-chat-messages')) loadTradingChat();
+        }
+      } catch(e) {
+        if (typing.parentNode) typing.remove();
+        if (userBubble.parentNode) userBubble.remove();
+        showToast('Trading copilot failed to respond','error');
+      }
+    }
+    async function toggleTradingAutopilot(enable) {
+      try {
+        const settings = await getTradingSettings();
+        if (!settings) return;
+        await db.update('trading_settings', settings.id, {autopilot_enabled: !!enable});
+        if (enable) {
+          showToast('Trading autopilot enabled', 'success');
+          if (!tradingLoopTimer) runTradingLoop();
+        } else {
+          showToast('Trading autopilot stopped');
+          if (tradingLoopTimer) { clearTimeout(tradingLoopTimer); tradingLoopTimer = null; }
+        }
+        // update all toggles on page
+        document.querySelectorAll('[id^="trading-autopilot-toggle"]').forEach(t=>{ if (t.type==='checkbox') t.checked = !!enable; });
+      } catch(e){ showToast('Failed to toggle autopilot', 'error'); }
+    }
+    async function runTradingLoop() {
+      if (tradingLoopTimer) return;
+      const settings = await getTradingSettings();
+      if (!settings || !settings.autopilot_enabled) return;
+      await makeAutopilotDecision();
+      tradingLoopTimer = setTimeout(async()=>{ tradingLoopTimer = null; await runTradingLoop(); }, 60000);
+    }
+    async function makeAutopilotDecision() {
+      try {
+        const account = await getPaperAccount();
+        const positions = await getPositions();
+        const crypto = await fetchCryptoPrices(['bitcoin','ethereum','solana','cardano']);
+        const forex = await fetchForexRates();
+        const marketData = { crypto: crypto || {}, forex: forex || {} };
+        const prompt = `You are a trading autopilot managing a paper account with $${account.balance.toFixed(2)}. Positions: ${JSON.stringify(positions)}. Market data: ${JSON.stringify(marketData)}. Decide whether to buy, sell, or hold. Return JSON only: {"action":"buy|sell|hold","symbol":"BTCUSDT","quantity":0.01,"reason":"..."}. Only trade if a clear opportunity exists; otherwise hold.`;
+        const raw = await askLLM(prompt, 'You are a risk-aware trading autopilot. Return only valid JSON.');
+        let decision;
+        try { decision = JSON.parse(raw); } catch(e) { return; }
+        if (decision.action === 'buy' || decision.action === 'sell') {
+          const price = crypto?.bitcoin?.usd || 65000;
+          await executePaperTrade(decision.symbol || 'BTCUSDT', decision.action, decision.quantity || 0.01, price, decision.reason || 'Autopilot decision');
+          const msg = `Autopilot executed ${decision.action.toUpperCase()} ${decision.quantity||0.01} ${decision.symbol||'BTCUSDT'} @ $${price.toFixed(2)}. Reason: ${decision.reason||'AI signal'}`;
+          await db.create('trading_chat_messages',{role:'assistant',text:msg});
+          if (el('trading-chat-messages')) loadTradingChat();
+          speakText(msg);
+        }
+      } catch(e){ console.warn('Autopilot decision failed', e); }
+    }
+    async function quickPaperTrade(side) {
+      const symbol = el('quick-symbol').value.trim().toUpperCase();
+      const qty = parseFloat(el('quick-qty').value);
+      const price = parseFloat(el('quick-price').value);
+      if (!symbol || isNaN(qty) || isNaN(price) || qty<=0 || price<=0) { showToast('Enter valid symbol, quantity and price','error'); return; }
+      await executePaperTrade(symbol, side, qty, price, `Manual ${side} from quick trade panel`);
+    }
+    async function renderTradingOrders() {
+      const container = el('trading-content');
+      if (!container) return;
+      container.innerHTML = `<div class="card p-6"><h2 class="font-display text-xl mb-4">Order History</h2><div id="orders-list" class="space-y-2"></div></div>`;
+      try {
+        const orders = await db.list('paper_orders',{sort:'-created_at'});
+        const list = el('orders-list');
+        if (!orders.length) list.innerHTML = '<p class="text-sm text-slate-500">No orders yet.</p>';
+        else list.innerHTML = orders.map(o=>`<div class="flex flex-wrap items-center justify-between py-2 border-b border-slatewarm last:border-0"><span class="text-sm font-medium ${o.side==='buy'?'text-forest':'text-red-600'}">${o.side.toUpperCase()}</span><span class="text-sm">${o.quantity} ${o.symbol}</span><span class="text-sm">$${o.price.toFixed(2)}</span><span class="text-xs text-slate-500">${new Date(o.created_at).toLocaleString()}</span><span class="text-xs text-slate-500 truncate max-w-[200px]">${escapeHtml(o.reason||'')}</span></div>`).join('');
+      } catch(e){ showToast('Failed to load orders','error'); }
+    }
+    async function renderTradingConnect() {
+      const container = el('trading-content');
+      if (!container) return;
+      const settings = await getTradingSettings();
+      container.innerHTML = `
+        <div class="card p-6 max-w-2xl mx-auto">
+          <h2 class="font-display text-xl mb-4">Connect Live Broker</h2>
+          <p class="text-sm text-slate-600 mb-6">PocketPilot uses paper trading by default for safety. You can connect a Binance API key to test read-only account access. Live order execution remains disabled in this demo.</p>
+          <form id="broker-connect-form" class="space-y-4">
+            <div><label class="text-sm font-medium block mb-1">Exchange</label><select id="broker-exchange" class="w-full px-3 py-2 border border-slatewarm rounded-lg"><option value="paper">Paper Trading</option><option value="binance">Binance</option></select></div>
+            <div><label class="text-sm font-medium block mb-1">API Key</label><input id="broker-apikey" type="text" class="w-full px-3 py-2 border border-slatewarm rounded-lg" value="${escapeHtml(settings?.api_key||'')}"></div>
+            <div><label class="text-sm font-medium block mb-1">API Secret</label><input id="broker-apisecret" type="password" class="w-full px-3 py-2 border border-slatewarm rounded-lg" value="${escapeHtml(settings?.api_secret||'')}"></div>
+            <div class="flex gap-2"><button type="submit" class="btn-primary px-4 py-2 rounded-lg text-sm">Save</button><button type="button" onclick="testBrokerConnection()" class="btn-secondary px-4 py-2 rounded-lg text-sm">Test Connection</button></div>
+          </form>
+        </div>`;
+      renderAfter(()=>{
+        el('broker-connect-form').addEventListener('submit', async(e)=>{
+          e.preventDefault();
+          const exchange = el('broker-exchange').value;
+          const api_key = el('broker-apikey').value.trim();
+          const api_secret = el('broker-apisecret').value.trim();
+          try {
+            const s = await getTradingSettings();
+            if (s) await db.update('trading_settings', s.id, {exchange, api_key, api_secret});
+            else await db.create('trading_settings', {exchange, api_key, api_secret, autopilot_enabled:false, risk_per_trade:1, preferred_symbols:['BTCUSDT','ETHUSDT','EURUSD']});
+            showToast('Broker settings saved');
+          } catch(e){ showToast('Failed to save broker settings','error'); }
+        });
+      });
+    }
+    async function testBrokerConnection() {
+      const settings = await getTradingSettings();
+      if (!settings || settings.exchange !== 'binance' || !settings.api_key || !settings.api_secret) { showToast('Enter Binance API key and secret first','error'); return; }
+      try {
+        const timestamp = Date.now();
+        const query = `timestamp=${timestamp}&recvWindow=5000`;
+        const secret = settings.api_secret;
+        const enc = new TextEncoder();
+        const key = await crypto.subtle.importKey('raw', enc.encode(secret), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+        const sig = await crypto.subtle.sign('HMAC', key, enc.encode(query));
+        const sigHex = Array.from(new Uint8Array(sig)).map(b=>b.toString(16).padStart(2,'0')).join('');
+        const res = await fetch(`https://api.binance.com/api/v3/account?${query}&signature=${sigHex}`, {headers:{'X-MBX-APIKEY':settings.api_key}});
+        if (!res.ok) throw new Error(`Binance returned ${res.status}`);
+        const data = await res.json();
+        showToast('Connection successful! Balance: ' + (data.totalWalletBalance || 'N/A'), 'success');
+      } catch(e) { showToast('Connection failed: ' + e.message, 'error'); }
+    }
+
+    // ---------- Study Copilot ----------
+    async function renderStudy() {
+      const app = el('app');
+      app.innerHTML = `
+        <div class="mb-6">
+          <p class="text-xs uppercase tracking-widest text-forest mb-2">Study Copilot</p>
+          <h1 class="font-display text-3xl">Assignments & Assessments</h1>
+          <p class="text-slate-600 mt-2">Get AI-generated answers, essays, study notes and quizzes. Speak your answers and listen.</p>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="card p-4">
+            <h2 class="font-display text-lg mb-3">Tools</h2>
+            <div class="space-y-2">
+              <button onclick="setStudyMode('answer')" class="btn-secondary w-full px-4 py-2 rounded-lg text-sm text-left">Answer Question</button>
+              <button onclick="setStudyMode('essay')" class="btn-secondary w-full px-4 py-2 rounded-lg text-sm text-left">Write Assignment</button>
+              <button onclick="setStudyMode('notes')" class="btn-secondary w-full px-4 py-2 rounded-lg text-sm text-left">Generate Study Notes</button>
+              <button onclick="setStudyMode('quiz')" class="btn-secondary w-full px-4 py-2 rounded-lg text-sm text-left">Create Quiz</button>
+            </div>
+            <div class="mt-4 p-3 bg-ivory rounded-lg text-xs text-slate-500">AI can help but always review and verify your work before submitting.</div>
+          </div>
+          <div class="lg:col-span-2 card flex flex-col h-[600px]">
+            <div id="study-input-area" class="p-4 border-b border-slatewarm">
+              <label id="study-mode-label" class="text-sm font-medium block mb-2">Enter your question or topic</label>
+              <textarea id="study-input" rows="3" class="w-full px-3 py-2 border border-slatewarm rounded-lg"></textarea>
+              <div class="flex gap-2 mt-3">
+                <button id="study-voice-btn" class="btn-secondary px-3 py-2 rounded-lg voice-btn">${icon('mic','w-4 h-4')}</button>
+                <button id="study-submit" class="btn-primary flex-1 px-4 py-2 rounded-lg text-sm">Ask AI</button>
+                <button class="btn-secondary px-3 py-2 rounded-lg speaker-btn" onclick="toggleVoiceOutput()">${icon(voiceEnabled?'volume-2':'volume-x','w-4 h-4')}</button>
+              </div>
+            </div>
+            <div id="study-output" class="flex-1 overflow-y-auto p-4 whitespace-pre-wrap text-sm"></div>
+          </div>
+        </div>`;
+      let currentMode = 'answer';
+      window.setStudyMode = (mode) => {
+        currentMode = mode;
+        const labels = {answer:'Enter your question', essay:'Paste your assignment prompt', notes:'Enter a topic for study notes', quiz:'Enter a topic for quiz questions'};
+        document.getElementById('study-mode-label').textContent = labels[mode] || labels.answer;
+        document.getElementById('study-input').focus();
+      };
+      renderAfter(()=>{
+        el('study-submit').addEventListener('click', async()=>{
+          const input = el('study-input').value.trim();
+          if (!input) { showToast('Please enter something first','error'); return; }
+          const output = el('study-output');
+          output.innerHTML = 'Working on it…';
+          try {
+            const systemPrompts = {
+              answer: 'You are an expert tutor. Provide a clear, accurate answer to the question with explanations and examples.',
+              essay: 'You are an expert academic writer. Write a well-structured assignment/essay based on the prompt with an introduction, body paragraphs and conclusion.',
+              notes: 'You are an expert study guide creator. Create concise, organized study notes with key points, definitions and summaries.',
+              quiz: 'You are an expert quiz maker. Generate 5 multiple-choice questions with 4 options each and indicate the correct answer for the given topic.'
+            };
+            const response = await askLLM(input, systemPrompts[currentMode] || systemPrompts.answer);
+            await db.create('study_sessions',{mode:currentMode, prompt:input, response, created_at:new Date().toISOString()});
+            output.innerHTML = escapeHtml(response);
+            speakText(response);
+          } catch(e) { output.innerHTML = 'Failed to generate response. Please try again.'; showToast('Study copilot error','error'); }
+        });
+        const voiceBtn = el('study-voice-btn');
+        if (voiceBtn) voiceBtn.addEventListener('click',()=>toggleVoiceInput('study'));
+        updateSpeakerButtons();
+      });
+    }
+
+    // ---------- Settings ----------
+    async function renderSettings() {
+      const app=el('app');
+      let llm={use_deepseek:true,api_key:'',base_url:'https://api.deepseek.com/chat/completions',model:'deepseek-v4-flash'};
+      try{ const settings=await db.list('app_settings'); if(settings.length>0) llm=settings[0]; }catch(e){}
+      app.innerHTML=`
+        <div class="mb-6"><p class="text-xs uppercase tracking-widest text-forest mb-2">Settings</p><h1 class="font-display text-3xl">Your PocketPilot</h1></div>
+        <div class="space-y-4 max-w-xl">
+          <div class="card p-6"><h2 class="font-display text-lg mb-3">AI Model Engine</h2><p class="text-sm text-slate-600 mb-4">PocketPilot will call your DeepSeek Flush endpoint first, then fall back to the built-in AI if it fails.</p><form id="llm-settings-form" class="space-y-4"><label class="flex items-center gap-2"><input type="checkbox" id="llm-use-deepseek" class="w-4 h-4 accent-forest" ${llm.use_deepseek?'checked':''}><span class="text-sm font-medium">Use DeepSeek Flush</span></label><div><label class="text-sm font-medium block mb-1">API Key</label><input id="llm-api-key" type="password" placeholder="sk-..." class="w-full px-3 py-2 border border-slatewarm rounded-lg" value="${escapeHtml(llm.api_key||'')}"></div><div><label class="text-sm font-medium block mb-1">Base URL</label><input id="llm-base-url" type="url" class="w-full px-3 py-2 border border-slatewarm rounded-lg" value="${escapeHtml(llm.base_url||'https://api.deepseek.com/chat/completions')}"></div><div><label class="text-sm font-medium block mb-1">Model</label><input id="llm-model" class="w-full px-3 py-2 border border-slatewarm rounded-lg" value="${escapeHtml(llm.model||'deepseek-v4-flash')}"></div><button type="submit" class="btn-primary px-4 py-2 rounded-lg text-sm">Save AI Settings</button></form></div>
+          <div class="card p-6"><h2 class="font-display text-lg mb-3">Install on iOS</h2><ol class="list-decimal list-inside text-sm text-slate-600 space-y-2"><li>Open this app in <strong>Safari</strong> on your iPhone or iPad.</li><li>Tap the <strong>Share</strong> button <i data-lucide="share" class="inline w-4 h-4"></i></li><li>Scroll down and tap <strong>Add to Home Screen</strong>.</li><li>Name it "PocketPilot" and tap <strong>Add</strong>.</li></ol><p class="text-xs text-slate-500 mt-3">The app will open full screen like a native app.</p></div>
+          <div class="card p-6"><h2 class="font-display text-lg mb-3">About</h2><p class="text-sm text-slate-600">PocketPilot AI is a PWA-ready game, trading and study agent. Add it to your home screen for a native app feel. Data is stored securely in your KAFbuilder database.</p></div>
+          <div class="card p-6"><h2 class="font-display text-lg mb-3">Data</h2><button id="reset-data-btn" class="btn-secondary px-4 py-2 rounded-lg text-sm text-red-600">Reset all data</button><p class="text-xs text-slate-500 mt-2">This will delete all games, sessions, chats, web games, care tasks, trading and study data. Cannot be undone.</p></div>
+        </div>`;
+      renderAfter(()=>{
+        el('llm-settings-form').addEventListener('submit',async(e)=>{
+          e.preventDefault();
+          const data={use_deepseek:el('llm-use-deepseek').checked,api_key:el('llm-api-key').value.trim(),base_url:el('llm-base-url').value.trim()||'https://api.deepseek.com/chat/completions',model:el('llm-model').value.trim()||'deepseek-v4-flash'};
+          try{ const existing=await db.list('app_settings'); if(existing.length>0) await db.update('app_settings',existing[0].id,data); else await db.create('app_settings',data); showToast('AI settings saved'); }catch(err){ showToast('Failed to save AI settings','error'); }
+        });
+        el('reset-data-btn').addEventListener('click',async()=>{
+          if(!confirm('Delete ALL data? This is permanent.')) return;
+          try{
+            const games=await db.list('games'), sessions=await db.list('sessions'), chats=await db.list('chat_messages'), tasks=await db.list('care_tasks'), webGames=await db.list('web_games'), schemes=await db.list('app_schemes'), settings=await db.list('app_settings'), paperAcc=await db.list('paper_account'), positions=await db.list('paper_positions'), orders=await db.list('paper_orders'), tradeSettings=await db.list('trading_settings'), study=await db.list('study_sessions');
+            for(const g of games) await db.remove('games',g.id); for(const s of sessions) await db.remove('sessions',s.id); for(const c of chats) await db.remove('chat_messages',c.id); for(const t of tasks) await db.remove('care_tasks',t.id); for(const w of webGames) await db.remove('web_games',w.id); for(const sc of schemes) await db.remove('app_schemes',sc.id); for(const st of settings) await db.remove('app_settings',st.id); for(const a of paperAcc) await db.remove('paper_account',a.id); for(const p of positions) await db.remove('paper_positions',p.id); for(const o of orders) await db.remove('paper_orders',o.id); for(const ts of tradeSettings) await db.remove('trading_settings',ts.id); for(const ss of study) await db.remove('study_sessions',ss.id);
+            await seedData(); showToast('All data reset'); window.location.hash='#/';
+          }catch(e){ showToast('Reset failed','error'); }
+        });
+      });
+    }
+
+    // ---------- Router ----------
+    async function router() {
+      currentRoute = window.location.hash || '#/';
+      const { parts, base } = parseHash(currentRoute);
+      setActiveNav();
+      switch (base) {
+        case '#/': await renderDashboard(); break;
+        case '#/games': await renderGames(); break;
+        case '#/copilot': await renderCopilot(parts[1] || null); break;
+        case '#/autopilot': await renderAutopilot(parts[1] || null); break;
+        case '#/webgames':
+          if (parts[1] === 'pocket-pong') await renderPongAutopilot();
+          else await renderWebGames(parts[1] || null);
+          break;
+        case '#/trading': await renderTrading(parts[1] || 'overview'); break;
+        case '#/study': await renderStudy(); break;
+        case '#/care': await renderPhoneCare(); break;
+        case '#/settings': await renderSettings(); break;
+        default: await renderDashboard(); break;
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeModal() { el('modal').innerHTML = ''; }
+
+    window.addEventListener('hashchange', router);
+    window.addEventListener('load', async () => {
+      setupManifest();
+      await seedData();
+      await router();
+      if (window.lucide) lucide.createIcons();
+    });
+  </script>
+
+<script>
+/* Dan fix 1: the shared KAFbuilder page runs in a sandboxed iframe (opaque origin), where /api/run/*/db calls are
+   blocked (no CORS) - that made every feature silently do nothing. Outside KAFbuilder's own origin (or when
+   sandboxed) window.db is backed by localStorage with the same API, so the whole app works standalone. */
+(function () {
+  var sandboxed = (window.origin === 'null');
+  if (location.hostname === 'kafbuilder.net' && !sandboxed) return;   // real KAF DB works there
+  var K = 'pocketpilot_db_v1';
+  function load() { try { return JSON.parse(localStorage.getItem(K) || '{}'); } catch (e) { return {}; } }
+  function save(all) { try { localStorage.setItem(K, JSON.stringify(all)); } catch (e) {} }
+  function table(all, n) { if (!all[n]) all[n] = []; return all[n]; }
+  function uid() { return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
+  function match(row, q) { if (!q) return true; for (var k in q) { if (String(row[k]) !== String(q[k])) return false; } return true; }
+  window.db = {
+    list: function (n, q) { return Promise.resolve(load()).then(function (all) { return table(all, n).filter(function (r) { return match(r, q); }).slice(); }); },
+    get: function (n, id) { return Promise.resolve(load()).then(function (all) { return table(all, n).filter(function (r) { return r.id === id; })[0] || null; }); },
+    create: function (n, d) { return Promise.resolve().then(function () { var all = load(); var row = Object.assign({ id: uid(), created_at: new Date().toISOString() }, d || {}); table(all, n).push(row); save(all); return row; }); },
+    update: function (n, id, d) { return Promise.resolve().then(function () { var all = load(); var t = table(all, n); var row = t.filter(function (r) { return r.id === id; })[0]; if (!row) { row = Object.assign({ id: id }, d || {}); t.push(row); } else { Object.assign(row, d || {}); } save(all); return row; }); },
+    remove: function (n, id) { return Promise.resolve().then(function () { var all = load(); all[n] = table(all, n).filter(function (r) { return r.id !== id; }); save(all); return true; }); },
+    collection: function (n) { var self = window.db; return { list: function (q) { return self.list(n, q); }, get: function (id) { return self.get(n, id); }, create: function (d) { return self.create(n, d); }, update: function (id, d) { return self.update(n, id, d); }, remove: function (id) { return self.remove(n, id); } }; }
+  };
+  var all = load();
+  if (!all.app_settings || !all.app_settings.length) {
+    all.app_settings = [{ id: 'settings-1', use_deepseek: true, api_key: '', base_url: 'https://api.deepseek.com/chat/completions', model: 'deepseek-v4-flash' }];
+    save(all);
+  }
+})();
+</script>
+
+<script>
+/* Dan live widget: talks to the real PhonePilot agent through https://dan.kafbuilder.net relay (same origin here).
+   Link code: open this page with ?k=<code> or double-click the panel header and paste the link from the app. */
+(function () {
+  var BASE = location.origin;
+  var params = new URLSearchParams(location.search);
+  var token = params.get('k') || localStorage.getItem('pocketpilot_dan_k') || '';
+  if (params.get('k')) localStorage.setItem('pocketpilot_dan_k', token);
+  var css = document.createElement('style');
+  css.textContent = "#danLiveFab{position:fixed;right:16px;bottom:18px;z-index:99999;width:58px;height:58px;border-radius:50%;background:#27ae60;color:#fff;font:700 14px system-ui;border:0;box-shadow:0 8px 24px rgba(0,0,0,.5);cursor:pointer}" +
+    "#danLivePanel{position:fixed;right:12px;bottom:86px;z-index:99999;width:min(360px,calc(100vw - 24px));background:#0f131a;color:#e5e7eb;border:1px solid #2c3442;border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,.6);display:none;flex-direction:column;font:14px system-ui,sans-serif}" +
+    "#danLivePanel.on{display:flex}" +
+    "#danLiveHead{padding:10px 12px;border-bottom:1px solid #263042;display:flex;justify-content:space-between;align-items:center;font-weight:700}" +
+    "#danLiveHead small{color:#7dd3fc;font-weight:400}" +
+    "#danLiveLog{height:220px;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:5px}" +
+    ".dlmsg{max-width:86%;padding:7px 10px;border-radius:13px;font-size:13px;white-space:pre-wrap;word-break:break-word}" +
+    ".dlmsg.me{align-self:flex-end;background:#1d4ed8}.dlmsg.dan{align-self:flex-start;background:#14532d}" +
+    "#danLiveInput{display:flex;gap:6px;padding:8px;border-top:1px solid #263042}" +
+    "#danLiveInput input{flex:1;background:#0b0e13;border:1px solid #2c3442;border-radius:10px;color:#fff;padding:9px;font-size:13px}" +
+    "#danLiveInput button{background:#2f80ed;border:0;border-radius:10px;color:#fff;font-weight:700;padding:0 14px}" +
+    "#danLiveChips{display:flex;flex-wrap:wrap;gap:5px;padding:0 8px 8px}" +
+    "#danLiveChips button{background:#1b2a3f;border:1px solid #2f80ed;border-radius:16px;color:#e5f2ff;font-size:11px;padding:6px 9px}" +
+    "#danLiveStat{padding:6px 12px;color:#9ca3af;font-size:11px;border-bottom:1px solid #263042}";
+  document.head.appendChild(css);
+  var fab = document.createElement('button'); fab.id = 'danLiveFab'; fab.textContent = 'Dan';
+  var panel = document.createElement('div'); panel.id = 'danLivePanel';
+  panel.innerHTML = '<div id="danLiveHead"><span>Dan - live agent (double-click to paste link)</span><small id="danLiveClose" style="cursor:pointer">close</small></div>' +
+    '<div id="danLiveStat">connecting...</div><div id="danLiveLog"></div>' +
+    '<div id="danLiveChips"></div>' +
+    '<div id="danLiveInput"><input id="danLiveText" placeholder="Message Dan..."><button id="danLiveSend">Send</button></div>';
+  document.body.appendChild(fab); document.body.appendChild(panel);
+  var log = panel.querySelector('#danLiveLog'), stat = panel.querySelector('#danLiveStat');
+  var chips = panel.querySelector('#danLiveChips');
+  ['play the game on screen', 'clean my phone', 'scan my phone for viruses', 'connect my iPhone', 'set yourself up', 'stop'].forEach(function (t) {
+    var b = document.createElement('button'); b.textContent = t; b.onclick = function () { send(t); }; chips.appendChild(b);
+  });
+  fab.onclick = function () { panel.classList.toggle('on'); };
+  panel.querySelector('#danLiveClose').onclick = function () { panel.classList.remove('on'); };
+  function bubble(cls, text) { var x = document.createElement('div'); x.className = 'dlmsg ' + cls; x.textContent = text; log.appendChild(x); log.scrollTop = log.scrollHeight; }
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ 'X-Pilot-Token': token, 'Content-Type': 'application/json' }, opts.headers || {});
+    var sep = path.indexOf('?') >= 0 ? '&' : '?';
+    return fetch(BASE + path + sep + 'k=' + encodeURIComponent(token), opts).then(function (r) { return r.json(); });
+  }
+  function send(text) {
+    text = (text || '').trim(); if (!text) return;
+    if (!token) { bubble('dan', 'Not linked yet. Open https://dan.kafbuilder.net on this device, link it, then double-click the header and paste the link here.'); return; }
+    panel.querySelector('#danLiveText').value = '';
+    bubble('me', text);
+    api('/api/talk', { method: 'POST', body: JSON.stringify({ text: text }) }).then(function () { pollOnce(); }).catch(function () { bubble('dan', 'Could not reach the relay.'); });
+  }
+  panel.querySelector('#danLiveSend').onclick = function () { send(panel.querySelector('#danLiveText').value); };
+  panel.querySelector('#danLiveText').addEventListener('keydown', function (e) { if (e.key === 'Enter') send(panel.querySelector('#danLiveText').value); });
+  var lastKey = '';
+  function render(s) {
+    stat.textContent = 'linked - live / ' + (s.status || 'ready') + (s._phoneAgeMs !== undefined ? ' / phone ' + Math.round(s._phoneAgeMs / 1000) + 's ago' : '');
+    var chat = s.chat || [];
+    var key = chat.length + ':' + (chat.length ? chat[chat.length - 1] : '') + ':' + (s.replySeq || 0);
+    if (key === lastKey) return; lastKey = key;
+    log.innerHTML = '';
+    chat.forEach(function (line) { var me = line.indexOf('You:') === 0; bubble(me ? 'me' : 'dan', me ? line.slice(4).trim() : line.replace(/^Dan:\s*/, '')); });
+    if (!chat.length) bubble('dan', 'Dan is here - say something.');
+  }
+  function pollOnce() { if (!token) return; api('/api/state').then(function (s) { if (s && s.mode !== undefined) render(s); }).catch(function () {}); }
+  function poll() {
+    if (!token) { stat.textContent = 'not linked - double-click the header and paste the link from the phone'; }
+    else api('/api/state').then(function (s) {
+      if (s && s.mode !== undefined) render(s); else stat.textContent = 'not linked or phone offline';
+    }).catch(function () { stat.textContent = 'relay unreachable'; });
+    setTimeout(poll, 2000);
+  }
+  panel.querySelector('#danLiveHead').ondblclick = function () {
+    var v = prompt('Paste the Dan link (https://dan.kafbuilder.net/?k=...):', token);
+    if (!v) return;
+    var m = v.match(/[?&]k=([A-Za-z0-9_-]{8,64})/);
+    token = m ? m[1] : v.trim();
+    localStorage.setItem('pocketpilot_dan_k', token); pollOnce();
+  };
+  poll();
+})();
+</script>
+
+</body>
+</html>

@@ -1,4 +1,24 @@
-# PhonePilot
+# PhonePilot / Dan
+**Primary goal: an AI agent that controls your phone and plays the games installed on your iPhone (and Android),
+on its own - plus all the features below.**
+## Mission and feature map (what is in this repo)
+| Goal from the owner | Where it lives | Status |
+| --- | --- | --- |
+| **Play the games installed on my iPhone** (open your game, take over, play until stopped) | `desktop/iphone.py` + `desktop/pilot.py --backend iphone` (WebDriverAgent client: screenshot, accessibility element map, tap / long-press / drag / type / home) + bundled runner in `desktop/wda/` + `desktop/wda_setup.py` (`--check/--ipa/--install/--start/--auto`) | code complete, mock-device tested + live DeepSeek run to 10/10 (`desktop/iphone_demo.html`); a real iPhone needs Apple-ID signing of the bundled runner once (`desktop/WDA_SETUP.md`) |
+| Play games on the Android phone / laptop / web pages | Android APK (`app/`, `dist/PhonePilot.apk`), `desktop/pilot.py --backend screen|browser` (CDP Chrome), `desktop/browser.py` | live-verified (browser demo game with deepseek-v4-flash; desktop selftest) |
+| Copilot / Autopilot control | Android `PilotController` (autopilot until Stop, copilot Do it/Skip cards), desktop `--mode copilot/autopilot`, console Copilot/Autopilot/Stop | tested (JVM + Python + live) |
+| Talk to Dan / Dan talks to me / phone-call style | Android `Call Dan` (continuous SpeechRecognizer, barge-in, TTS, echo filter `CommandRouter.isSelfEcho`), console v4 `Call Dan` (Web Speech), Speak buttons | code complete, unit-tested echo logic; needs a real device to try |
+| Chat with Dan (chatbox) | Android chat bubbles (`MainActivity.renderChat`), console `Chat with Dan` (state `chat` list) | tested |
+| Dan configures / sets things up for me | `SetupAssistant` (auto-runs once after install; permissions, AI key, battery, files, cloud), voice "set yourself up", "Dan, connect my iPhone" (`TYPE_LINK`), one-button pairing + auto-link when the app is open | tested (JVM) |
+| Clean & protect the device | `Cleaner` (junk / broken files / SHA-256 duplicate copies), `SecurityScan` (accessibility eavesdroppers, device admins, notification listeners, stalkerware-family names, risky permission combos, non-Play-Store apps), `VtClient` (VirusTotal hash check, optional key) | unit-tested (`SecurityRules`, `VtClient`); UI in app |
+| Email triage & replies (Gmail / Outlook / private IMAP) | `desktop/mailbox.py` (list/read/reply/archive/trash; sending off by default -> Drafts) | tested against fake IMAP/SMTP |
+| PDF & Word documents | `desktop/docs.py` (`doc_write` / `doc_read`, .docx + .pdf, sandboxed) | tested round-trip |
+| Trading (stocks / forex / crypto, paper + prompts) | Android task TRADE + desktop `--allow-trading` (strict rules, order-preview check, never moves money, market expertise), `desktop/demo_trader.html` demo broker | prompt tests + demo page; user logs in themselves |
+| Study / assignments in browser | desktop `--allow-study` (browser_fill/click/read, refuses proctored exams), `desktop/demo_quiz.html` | tested |
+| Full-stack engineer on the laptop | desktop `file_write/read/list` in `desktop/workspace` + `shell` there + engineer prompt | tested (wrote + ran a script) |
+| Own UI (PocketPilot KAFbuilder app) | `pocketpilot-src/` + `pocketpilot-finished.zip` (finished copy: sandbox-safe DB fallback, DeepSeek defaults, live Dan widget) | hosted at https://dan.kafbuilder.net/pocketpilot |
+| Private cloud relay + iPhone console | `cloud/pilot-relay/` (Cloudflare Worker + Durable Objects; https://dan.kafbuilder.net console v4, pairing, /app.apk, /pocketpilot) | deployed + live-tested |
+| Installer | `Install PhonePilot.bat` / `install.ps1`, Desktop shortcuts, `INSTALL.md` | run on this PC |
 
 An AI agent that lives on your Android phone: it **sees the screen** (accessibility screenshot + UI text), **thinks with a vision LLM** and **acts** with real touches/swipes/typing. It plays whichever game you open, in **Copilot** (suggests, you approve) or **Autopilot** (plays by itself until you press Stop), and it can also act as a phone assistant and a careful phone cleaner.
 
