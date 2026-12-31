@@ -76,6 +76,7 @@ public final class PilotController implements OverlayManager.Callbacks {
     private boolean cloudRunning = false;
     private long pairAutoUntil = 0;   // one-click pairing is accepted until this time (3 min after the link button)
     private String linkedNote = "";   // "Linked <time>" after a console was paired
+    private String cloudSyncNote = "";
     private final Runnable cloudRunnable = this::cloudTick;
 
     private PilotController(Context ctx) {
@@ -191,6 +192,17 @@ public final class PilotController implements OverlayManager.Callbacks {
                 } else {
                     reply("Opening " + c.app + ".");
                 }
+                return;
+            }
+            case CommandRouter.TYPE_LINK: {
+                startCloud();
+                startRemote();
+                openPairingWindow();
+                reply("Connecting: I opened link mode for the next 10 minutes. On your iPhone open pilot dot kaf builder dot net - it will connect to me by itself. I am showing the link here too.");
+                Intent li = new Intent(app, MainActivity.class);
+                li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                li.putExtra("link", true);
+                app.startActivity(li);
                 return;
             }
             case CommandRouter.TYPE_MODE:
@@ -705,13 +717,14 @@ public final class PilotController implements OverlayManager.Callbacks {
     // ---------------------------------------------------------------- cloud relay (https://pilot.kafbuilder.net, private link code)
     public boolean isCloudRunning() { return cloudRunning; }
     public String getLinkedNote() { return linkedNote; }
+    public String getCloudSyncNote() { return cloudSyncNote; }
     public String cloudLink() {
         if (!cloudRunning) return null;
         return prefs.cloudUrl() + "/?k=" + prefs.cloudToken();
     }
     /** Opens a 3-minute window in which a console pressing "Link this device" is accepted without any code. */
     public void openPairingWindow() {
-        pairAutoUntil = System.currentTimeMillis() + 180000L;
+        pairAutoUntil = System.currentTimeMillis() + 600000L;
     }
     public void startCloud() {
         prefs.setCloudEnabled(true);
@@ -731,6 +744,7 @@ public final class PilotController implements OverlayManager.Callbacks {
         final String state = buildStateJson();
         io.execute(() -> {
             String reply = null;
+            String failNote = "";
             java.net.HttpURLConnection c = null;
             try {
                 c = (java.net.HttpURLConnection) new java.net.URL(base + "/api/agent/sync").openConnection();
@@ -754,13 +768,22 @@ public final class PilotController implements OverlayManager.Callbacks {
                     is.close();
                 }
                 if (code >= 200 && code < 300) reply = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
-            } catch (Throwable ignored) {
+                else failNote = "HTTP " + code;
+            } catch (Throwable t) {
+                failNote = t.getClass().getSimpleName();
             } finally {
                 if (c != null) c.disconnect();
             }
             final String r = reply;
+            final String fn = failNote;
             h.post(() -> {
-                if (r != null) runCloudCommands(r);
+                String hhmm = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                if (r != null) {
+                    cloudSyncNote = "Cloud sync \u2713 " + hhmm;
+                    runCloudCommands(r);
+                } else {
+                    cloudSyncNote = "Cloud sync \u2717 " + hhmm + " (" + clip(fn.isEmpty() ? "no answer" : fn, 40) + ") - retrying";
+                }
                 if (cloudRunning) {
                     checkPairRequests();
                     h.removeCallbacks(cloudRunnable);

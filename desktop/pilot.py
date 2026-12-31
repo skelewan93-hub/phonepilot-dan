@@ -61,7 +61,7 @@ DEFAULT_GOAL = ("Play the game in front of me like a skilled player: keep progre
 DEFAULT_MEMORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pilot_memory.txt")
 TOOL_ACTIONS = {"remember", "shell", "browser_open", "browser_click", "browser_fill", "browser_read", "browser_js",
                 "doc_write", "doc_read", "email_list", "email_read", "email_reply", "email_send",
-                "email_mark_read", "email_archive", "email_trash"}
+                "email_mark_read", "email_archive", "email_trash", "file_write", "file_read", "file_list"}
 
 
 def default_memory_path():
@@ -110,7 +110,7 @@ SHELL_BLOCKLIST = re.compile(
     r"set-executionpolicy|invoke-expression|iex\s*\()")
 
 
-def run_shell(cmd, timeout=30, allow=False):
+def run_shell(cmd, timeout=30, allow=False, cwd=None):
     """Runs a shell command for the agent. Returns a short text result for the next prompt."""
     if not allow:
         return "shell tool is disabled (start pilot with --allow-shell to enable it)"
@@ -119,8 +119,13 @@ def run_shell(cmd, timeout=30, allow=False):
         return "empty command"
     if SHELL_BLOCKLIST.search(cmd):
         return "refused: that command looks destructive and is blocked by the safety rules"
+    if cwd:
+        try:
+            os.makedirs(cwd, exist_ok=True)
+        except OSError:
+            pass
     try:
-        p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout, cwd=cwd)
     except subprocess.TimeoutExpired:
         return f"timed out after {timeout}s"
     except Exception as e:
@@ -210,6 +215,16 @@ def system_prompt(owner="", memory="", plan=None, tools=None):
         A("Pixel actions (tap / long_press / swipe / type / key) act on the page viewport too. Prefer browser_click / "
           "browser_fill for buttons and forms; use pixel actions for canvas/web games, and browser_read to check what "
           "a click did.\n")
+    if tools.get("code"):
+        A("Engineer mode - you are also a senior full-stack engineer working on the owner's machine (front end, back end, "
+          "scripts, config, DevOps):")
+        A('- "file_write": create or overwrite a text/code file at `path` (inside your work folder) with `content`.')
+        A('- "file_read": return the text of a file.  - "file_list": list files in the work folder or a sub-folder.')
+        A('- "shell": run build/test commands in the work folder (python, node, npm, pip, git, dotnet, ...) - only when '
+          'the shell tool is listed below; destructive commands stay blocked.')
+        A("How you engineer: understand the requirement -> plan -> write the code -> build/test -> read the errors -> "
+          "fix -> confirm it works -> say briefly what you changed. Write real, complete, runnable code. Use relative "
+          "paths inside the work folder. Never hardcode secrets in files; never touch folders outside the work folder.\n")
     if tools.get("docs"):
         A("Documents tool (Word .docx and PDF files in the owner's documents folder):")
         A('- "doc_write": create a document at `path` (must end in .pdf or .docx), with `title` and markdown-like '
@@ -391,6 +406,10 @@ ACTION_SYNONYMS = {
     "email_send": "email_send", "send_email": "email_send", "compose_email": "email_send",
     "email_mark_read": "email_mark_read", "email_archive": "email_archive",
     "email_trash": "email_trash", "delete_email": "email_trash",
+    "file_write": "file_write", "write_file": "file_write", "code_write": "file_write", "write_code": "file_write",
+    "create_file": "file_write", "save_file": "file_write", "edit_file": "file_write",
+    "file_read": "file_read", "read_file": "file_read", "code_read": "file_read", "open_file": "file_read",
+    "file_list": "file_list", "list_files": "file_list", "ls": "file_list",
 }
 KEYS = {"enter", "esc", "tab", "space", "backspace", "delete", "up", "down", "left", "right",
         "page_up", "page_down", "home", "end", "alt_tab", "win"}
@@ -532,6 +551,20 @@ def parse_action(content):
         if not script:
             raise ActionError("browser_js needs script")
         act["script"] = script
+    elif kind == "file_write":
+        act["path"] = str(m.get("path") or m.get("file") or m.get("filename") or "").strip()
+        content = m.get("content", m.get("text", m.get("code", m.get("body", ""))))
+        act["text"] = str(content if content is not None else "")
+        if not act["path"]:
+            raise ActionError("file_write needs path")
+        if act["text"] == "":
+            raise ActionError("file_write needs content")
+    elif kind == "file_read":
+        act["path"] = str(m.get("path") or m.get("file") or m.get("filename") or "").strip()
+        if not act["path"]:
+            raise ActionError("file_read needs path")
+    elif kind == "file_list":
+        act["path"] = str(m.get("path") or m.get("dir") or ".").strip() or "."
     elif kind == "doc_write":
         act["path"] = str(m.get("path") or m.get("file") or m.get("filename") or "").strip()
         content = m.get("content", m.get("text", m.get("body", "")))
@@ -597,6 +630,12 @@ def describe_action(a):
         return "browser_read(" + (a["selector"] or "page") + ")"
     if t == "browser_js":
         return "browser_js(" + clip(a["script"], 80) + ")"
+    if t == "file_write":
+        return "file_write(" + clip(a["path"], 80) + ", " + str(len(a.get("text", ""))) + " chars)"
+    if t == "file_read":
+        return "file_read(" + clip(a["path"], 80) + ")"
+    if t == "file_list":
+        return "file_list(" + clip(a["path"], 40) + ")"
     if t == "doc_write":
         return "doc_write(" + clip(a["path"], 80) + ")"
     if t == "doc_read":
@@ -1040,6 +1079,8 @@ class Pilot:
                       "study": bool(cfg.get("allow_study", False))}
         self.mail = None
         self.docs_dir = cfg.get("docs_dir") or (docs_tool.DEFAULT_DOCS_DIR if docs_tool else "documents")
+        self.work_dir = cfg.get("work_dir") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "workspace")
+        self.tools["code"] = True
     def _log(self, msg):
         self.out(msg, flush=True)
     def check_hotkeys(self):
@@ -1125,6 +1166,17 @@ class Pilot:
         if must_exist and not os.path.exists(p):
             raise ValueError("no such document: " + path)
         return p
+    def _work_path(self, path, must_exist=False):
+        base = os.path.realpath(self.work_dir)
+        if not os.path.isdir(base):
+            os.makedirs(base, exist_ok=True)
+        p = path if os.path.isabs(path) else os.path.join(base, path)
+        p = os.path.realpath(p)
+        if not (p == base or p.startswith(base + os.sep)):
+            raise ValueError("files must stay inside the work folder " + base)
+        if must_exist and not os.path.exists(p):
+            raise ValueError("no such file: " + path)
+        return p
     def _tool(self, act):
         """Runs a tool action (memory / documents / email / shell / browser) and returns text for the next prompt."""
         t = act["type"]
@@ -1135,6 +1187,34 @@ class Pilot:
             if t == "done":
                 append_memory(self.memory_path, "result: " + act["message"])
                 return ""
+            if t == "file_write":
+                path = self._work_path(act["path"])
+                parent = os.path.dirname(path)
+                if parent and not os.path.isdir(parent):
+                    os.makedirs(parent, exist_ok=True)
+                content = act["text"]
+                if len(content) > 400000:
+                    return "file too large (limit 400000 chars)"
+                with open(path, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(content)
+                return "wrote %s (%d bytes, %d lines)" % (path, os.path.getsize(path), content.count("\n") + 1)
+            if t == "file_read":
+                path = self._work_path(act["path"], must_exist=True)
+                with open(path, "r", encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+                return clip(text, 3000) if text.strip() else "(empty file)"
+            if t == "file_list":
+                path = self._work_path(act["path"], must_exist=True)
+                if os.path.isfile(path):
+                    return "file: %s (%d bytes)" % (path, os.path.getsize(path))
+                items = []
+                for name in sorted(os.listdir(path)):
+                    full = os.path.join(path, name)
+                    items.append(("dir  " if os.path.isdir(full) else "file ") + name +
+                                 ("" if os.path.isdir(full) else " (%d bytes)" % os.path.getsize(full)))
+                    if len(items) >= 60:
+                        break
+                return "\n".join(items) if items else "(empty folder)"
             if t == "doc_write":
                 path = self._doc_path(act["path"])
                 docs_tool.write_document(path, act["text"], act["title"] or None)
@@ -1160,7 +1240,7 @@ class Pilot:
                 if t == "email_trash":
                     return self.mail.trash(act["uid"])
             if t == "shell":
-                return run_shell(act["cmd"], allow=bool(self.cfg.get("allow_shell", False)))
+                return run_shell(act["cmd"], allow=bool(self.cfg.get("allow_shell", False)), cwd=self.work_dir)
             if self.page is None:
                 return ("browser tool is not available - start with --backend browser (or --backend auto while "
                         "Chrome runs with --remote-debugging-port)")
@@ -1372,6 +1452,7 @@ def load_config(path=None):
     cfg.setdefault("allow_shell", False)
     cfg.setdefault("memory_file", "")
     cfg.setdefault("docs_dir", "")
+    cfg.setdefault("work_dir", "")
     cfg.setdefault("email_address", "")
     cfg.setdefault("email_password", "")
     cfg.setdefault("email_imap_host", "")
@@ -1464,6 +1545,7 @@ def main(argv=None):
     ap.add_argument("--allow-shell", action="store_true", help="let the agent run shell commands (destructive ones stay blocked)")
     ap.add_argument("--memory-file", help="where long-term memory is stored (default desktop/pilot_memory.txt)")
     ap.add_argument("--docs-dir", help="folder for PDF/Word documents the agent writes (default desktop/documents)")
+    ap.add_argument("--work-dir", help="folder where Dan the engineer writes code and runs builds (default desktop/workspace)")
     ap.add_argument("--email-address", help="email address to log in with (Gmail, Outlook, Yahoo, iCloud, private IMAP)")
     ap.add_argument("--email-password", help="email password / app password (or set EMAIL_PASSWORD env var)")
     ap.add_argument("--email-imap-host", help="IMAP host (only needed for servers that are not auto-detected)")
@@ -1510,7 +1592,7 @@ def main(argv=None):
                      ("base_url", a.base_url), ("model", a.model), ("api_key", a.api_key),
                      ("url", a.url), ("url_wait", a.url_wait), ("owner", a.owner), ("backend", a.backend),
                      ("browser_port", a.browser_port), ("memory_file", a.memory_file), ("iphone_url", a.iphone_url),
-                     ("docs_dir", a.docs_dir), ("email_address", a.email_address), ("email_password", a.email_password),
+                     ("docs_dir", a.docs_dir), ("work_dir", a.work_dir), ("email_address", a.email_address), ("email_password", a.email_password),
                      ("email_imap_host", a.email_imap_host), ("email_smtp_host", a.email_smtp_host),
                      ("reasoning_effort", a.reasoning_effort), ("max_tokens", a.max_tokens)):
         if val is not None:

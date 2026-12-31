@@ -49,9 +49,14 @@
 
 <div id="linkCard" class="card hide" style="border-color:#b45309;background:#2a1d0e">
   <div class="label" style="color:#fbbf24">Link this device</div>
-  <div class="status" style="font-size:13px">Press the button - no code needed. In the PhonePilot app on your phone tap <b>Link my iPhone - automatic</b> first (it accepts a new device for 3 minutes), then press here.</div>
+  <div class="status" style="font-size:13px">No code needed. In PhonePilot on your phone tap <b>Link my iPhone - automatic</b> (or tell Dan: <b>connect my iPhone</b>) - this page then links itself within seconds, and keeps trying by itself until it does.</div>
   <div class="row">
-    <button id="linkBtn" class="green" style="flex:1">Link this device</button>
+    <button id="linkBtn" class="green" style="flex:1">Link this device now</button>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <input id="pasteLink" placeholder="...or paste the link the app copied"
+           style="flex:1;background:#0f131a;color:#fff;border:1px solid #2c3442;border-radius:10px;padding:9px;font-size:12px">
+    <button id="pasteBtn" class="blue" style="flex:0 0 74px">Use</button>
   </div>
   <div id="linkErr" class="meta"></div>
 </div>
@@ -207,20 +212,25 @@
   }
 
   function pollOnce() { api('/api/state').then(render).catch(function () {}); }
-  var pairing = null, pairTimer = null, autoTried = false;
+  var pairing = null, pairTimer = null;
   function showLinkCard(msg) {
     $('linkCard').classList.remove('hide');
     $('linkErr').textContent = msg || '';
   }
-  $('linkBtn').onclick = function () { startPair(false); };
-  function startPair(auto) {
+  $('linkBtn').onclick = function () { startPair(false, true); };
+  // keeps trying by itself: every 10 s it asks the relay again, so the moment the phone's pairing window is
+  // open (button "Link my iPhone - automatic" or saying "Dan, connect my iPhone") the console links itself.
+  function startPair(auto, manual) {
     if (pairing) return;
-    $('linkErr').textContent = auto ? 'Connecting to your phoneΓÇª (tap "Link my iPhone - automatic" in the PhonePilot app)' : 'Asking your phoneΓÇª';
+    $('linkErr').textContent = manual ? 'Asking your phone???' : 'Connecting to your phone??? press "Link my iPhone - automatic" in the PhonePilot app (or say: Dan, connect my iPhone)';
     api('/api/pair/request', {method: 'POST', body: '{}'}).then(function (r) {
-      if (!r || !r.pid) { $('linkErr').textContent = 'The relay did not answer. Try again.'; return; }
+      if (!r || !r.pid) {
+        $('linkErr').textContent = 'The relay did not answer - retrying???';
+        setTimeout(function () { if (!token) startPair(false, false); }, 10000);
+        return;
+      }
       pairing = r.pid;
       var tries = 0;
-      $('linkErr').textContent = 'Waiting for your phone to acceptΓÇª (in PhonePilot on the phone tap "Link my iPhone - automatic")';
       pairTimer = setInterval(function () {
         tries++;
         api('/api/pair/status?pid=' + pairing).then(function (s) {
@@ -231,29 +241,39 @@
             $('linkedBanner').classList.remove('hide');
             setTimeout(function () { $('linkedBanner').classList.add('hide'); }, 8000);
             pollOnce();
-          } else if (tries > 40 || (s && (s.status === 'denied' || s.status === 'expired'))) {
+          } else if (tries >= 8 || (s && (s.status === 'denied' || s.status === 'expired'))) {
             clearInterval(pairTimer); pairing = null;
-            $('linkErr').textContent = 'Not accepted yet. Tap "Link my iPhone - automatic" in the PhonePilot app, then press the button again.';
+            if (token) return;
+            $('linkErr').textContent = 'Still waiting for your phone??? In the PhonePilot app press "Link my iPhone - automatic" (or tell Dan: connect my iPhone). Retrying???';
+            setTimeout(function () { if (!token && !pairing) startPair(false, false); }, 10000);
           }
         }).catch(function () {});
       }, 1500);
-    }).catch(function () { $('linkErr').textContent = 'Relay not reachable.'; });
+    }).catch(function () {
+      $('linkErr').textContent = 'Relay not reachable - retrying???';
+      setTimeout(function () { if (!token) startPair(false, false); }, 10000);
+    });
   }
+  $('pasteBtn').onclick = function () {
+    var s = ($('pasteLink').value || '').trim();
+    var m = s.match(/[?&]k=([A-Za-z0-9_-]{8,64})/);
+    if (!m && /^[A-Za-z0-9_-]{8,64}$/.test(s)) m = [null, s];
+    if (!m) { $('linkErr').textContent = 'That does not look like a PhonePilot link.'; return; }
+    token = m[1]; localStorage.setItem('pilot_k', token);
+    $('linkCard').classList.add('hide');
+    pollOnce();
+  };
   function poll() {
     api('/api/state').then(function (s) {
       if (s && s.mode !== undefined) { $('linkCard').classList.add('hide'); $('linkedBanner').classList.add('hide'); render(s); }
       else {
         $('link').textContent = 'not linked';
-        showLinkCard(token ? 'This device was unlinked - press Link this device again.' : '');
-        if (!pairing && !autoTried) {          // try to connect by itself: succeeds while the phone's 3-min pairing window is open
-          autoTried = true;
-          startPair(true);
-        }
+        showLinkCard(token ? 'This device was unlinked - linking again???' : '');
+        if (!pairing) startPair(true, false);
       }
     }).catch(function () { $('dot').className = 'dot'; $('link').textContent = 'phone not reachable (is PhonePilot running?)'; })
       .then(function () { setTimeout(poll, 1500); });
   }
-
   function setMode(m) { api('/api/mode', {method: 'POST', body: JSON.stringify({mode: m})}).then(pollOnce); }
 
   function sendTalk(text) {

@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
             StringBuilder msg = new StringBuilder();
             msg.append("Open this link on your iPhone and tap Share > Add to Home Screen:\n\n").append(link);
             msg.append("\n\nIt is linked automatically - the code is inside the link. The link is copied to the clipboard.");
-            msg.append("\n\nNo code to type: on the iPhone just open https://pilot.kafbuilder.net - it connects by itself for the next 3 minutes (even from the Home Screen icon).");
+            msg.append("\n\nNo code to type: on the iPhone just open https://pilot.kafbuilder.net - it connects by itself for the next 10 minutes (even from the Home Screen icon; it keeps retrying by itself).");
             if (lan && local != null && cloud != null) msg.append("\n\nSame Wi-Fi fallback:\n").append(local);
             msg.append("\n\nKeep PhonePilot open (or playing) on this phone while you use the console.");
             final String shareLink = link;
@@ -495,6 +495,10 @@ public class MainActivity extends Activity {
             intent.removeExtra("voice");
             h.postDelayed(this::startVoice, 250);
         }
+        if (intent != null && intent.getBooleanExtra("link", false)) {
+            intent.removeExtra("link");
+            h.postDelayed(this::linkIphone, 350);
+        }
         if (intent != null && intent.getBooleanExtra("setup", false)) {
             intent.removeExtra("setup");
             setupActive = true;
@@ -535,7 +539,8 @@ public class MainActivity extends Activity {
         String cloud = c.cloudLink();
         if (cloud != null) {
             tvCloud.setText("Cloud console (private link, works anywhere):\n" + cloud
-                    + (c.getLinkedNote().isEmpty() ? "\n(no console linked yet)" : "\n" + c.getLinkedNote()));
+                    + (c.getLinkedNote().isEmpty() ? "\n(no console linked yet)" : "\n" + c.getLinkedNote())
+                    + (c.getCloudSyncNote().isEmpty() ? "" : "\n" + c.getCloudSyncNote()));
         } else {
             tvCloud.setText("Cloud relay off");
         }

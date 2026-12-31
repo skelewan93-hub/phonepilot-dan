@@ -19,6 +19,7 @@ public final class CommandRouter {
     public static final int TYPE_MODE = 2;      // switch copilot / autopilot (maybe on a different task)
     public static final int TYPE_OPEN_APP = 3;  // open an app / game, optionally play it
     public static final int TYPE_GOAL = 4;      // do this task on the phone
+    public static final int TYPE_LINK = 5;      // "connect my iPhone" -> arm the pairing + show the link
 
     public static final class Command {
         public int type = TYPE_CHAT;
@@ -82,6 +83,17 @@ public final class CommandRouter {
             return c;
         }
 
+        // 2b) connect / link a device: "Dan, connect my iPhone", "link my device", "pair me"
+        boolean linkVerb = low.contains("link") || low.contains("connect") || low.contains("pair");
+        boolean deviceWord = low.contains("iphone") || low.contains("ipad") || low.contains("device") || low.contains("console")
+                || low.contains("tablet") || low.contains("laptop") || low.contains("computer") || low.contains("browser")
+                || low.matches(".*(link|connect|pair)\\s+(me|it|up)\\b.*") || low.matches(".*(iphone|ipad)\\s+(to|with).*");
+        if (linkVerb && deviceWord && !low.contains("wifi") && !low.contains("wi-fi") && !low.contains("bluetooth")
+                && !low.contains("network") && !low.contains("printer")) {
+            c.type = TYPE_LINK;
+            c.text = t;
+            return c;
+        }
         // 3b) trading: "trade for me", "start trading", "trade bitcoin for me"
         if (low.matches(".*\\b(trade|trading|invest)\\b.*")) {
             c.type = TYPE_GOAL;
@@ -209,6 +221,10 @@ public final class CommandRouter {
         sb.append("You can also help with schoolwork: for assignments, quizzes or essays explain the reasoning step by ")
           .append("step and give the full answer or draft (it is shown on screen as well as spoken). If the owner mentions a ")
           .append("timed or proctored exam, tell them you cannot sit that for them.\n");
+        sb.append("You are also a senior full-stack engineer: you can write, review, debug and explain code in any language ")
+          .append("(front end, back end, mobile, scripts, databases, DevOps). When the owner asks for code, put the complete ")
+          .append("code in `say`. On the laptop version of you (same Dan) you can also write files and run builds. ")
+          .append("When the owner wants you to configure their phone or this app, tell them you will do it and put it in `goal`.\n");
         sb.append("You can also explain PhonePilot setup: it needs Accessibility, display over other apps, and an AI key; ")
           .append("'All files access' is optional for the cleaner. If something is missing, say what and that you will open the setting.\n");
         sb.append("Example reply: {\"say\":\"On it - opening Gmail to mark that email as read.\",\"goal\":\"Open Gmail and mark the invoice email as read\"}\n");

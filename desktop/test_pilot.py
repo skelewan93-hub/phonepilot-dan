@@ -477,6 +477,54 @@ class Autonomy(unittest.TestCase):
         p = pilot.Pilot({"goal": "do my assignment", "allow_study": True, "memory_file": os.path.join(tempfile.mkdtemp(), "m.txt")})
         self.assertTrue(p.tools["study"])
         self.assertFalse(pilot.Pilot({"goal": "x", "memory_file": os.path.join(tempfile.mkdtemp(), "m.txt")}).tools["study"])
+    def test_engineer_mode_prompt_and_parse(self):
+        sp = pilot.system_prompt(tools={"code": True, "shell": True})
+        self.assertIn("Engineer mode", sp)
+        self.assertIn("full-stack engineer", sp)
+        self.assertIn("file_write", sp)
+        self.assertIn("file_read", sp)
+        self.assertNotIn("Engineer mode", pilot.system_prompt())
+        a = pilot.parse_action('{"action":"file_write","path":"app.py","content":"print(1)"}')
+        self.assertEqual((a["type"], a["path"], a["text"]), ("file_write", "app.py", "print(1)"))
+        a = pilot.parse_action('{"action":"write_file","path":"a/b.js","code":"let x=1"}')
+        self.assertEqual((a["type"], a["text"]), ("file_write", "let x=1"))
+        a = pilot.parse_action('{"action":"file_read","path":"app.py"}')
+        self.assertEqual(a["type"], "file_read")
+        a = pilot.parse_action('{"action":"ls"}')
+        self.assertEqual((a["type"], a["path"]), ("file_list", "."))
+        for bad in ['{"action":"file_write","path":"x.py"}', '{"action":"file_write","content":"x"}', '{"action":"file_read"}']:
+            with self.assertRaises(pilot.ActionError):
+                pilot.parse_action(bad)
+    def test_engineer_loop_writes_reads_runs_and_stays_sandboxed(self):
+        saved = pilot.llm_act
+        work = tempfile.mkdtemp()
+        replies = iter([
+            '{"thought":"write the script","action":"file_write","path":"hello.py","content":"print(6*7)"}',
+            '{"thought":"run it","action":"shell","cmd":"python hello.py"}',
+            '{"thought":"list","action":"file_list","path":"."}',
+            '{"thought":"read it back","action":"file_read","path":"hello.py"}',
+            '{"thought":"escape attempt","action":"file_write","path":"../evil.txt","content":"x"}',
+            '{"thought":"done","action":"done","message":"script prints 42"}',
+        ])
+        seen = []
+        pilot.llm_act = lambda cfg, system, user, png, json_mode=True: (seen.append((system, user)) or pilot.LLMResult(content=next(replies)))
+        try:
+            cfg = {"goal": "Write and run a python script that prints 6*7", "mode": "autopilot", "delay": 0,
+                   "work_dir": work, "allow_shell": True, "memory_file": os.path.join(work, "mem.txt")}
+            p = pilot.Pilot(cfg, dry_run=True, out=lambda m, **k: None)
+            p.page = FakePage()
+            turns = p.run()
+        finally:
+            pilot.llm_act = saved
+        self.assertEqual(turns, 6)
+        self.assertIn("Engineer mode", seen[0][0])
+        self.assertIn("wrote", seen[1][1])
+        self.assertTrue(os.path.exists(os.path.join(work, "hello.py")))
+        self.assertIn("42", seen[2][1])                 # shell ran the script in the work folder
+        self.assertIn("hello.py", seen[3][1])           # file_list output
+        self.assertIn("print(6*7)", seen[4][1])         # file_read fed the code back
+        self.assertIn("must stay inside the work folder", seen[5][1])
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(work), "evil.txt")))
     def test_memory_roundtrip(self):
         path = os.path.join(tempfile.mkdtemp(), "mem.txt")
         self.assertEqual(pilot.load_memory(path), "")

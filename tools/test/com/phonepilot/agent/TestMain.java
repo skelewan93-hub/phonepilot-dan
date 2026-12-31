@@ -375,6 +375,21 @@ public final class TestMain {
         checkEq(c.mode, CommandRouter.MODE_COPILOT, "trading copilot");
         c = CommandRouter.route("invest 500 in apple");
         checkEq(c.task, CommandRouter.TASK_TRADE, "invest -> trade task");
+        // Dan can be told to connect / link a device
+        c = CommandRouter.route("Dan, connect my iPhone");
+        checkEq(c.type, CommandRouter.TYPE_LINK, "connect my iphone -> link");
+        c = CommandRouter.route("link my device");
+        checkEq(c.type, CommandRouter.TYPE_LINK, "link my device -> link");
+        c = CommandRouter.route("pair my ipad please");
+        checkEq(c.type, CommandRouter.TYPE_LINK, "pair my ipad -> link");
+        c = CommandRouter.route("connect me");
+        checkEq(c.type, CommandRouter.TYPE_LINK, "connect me -> link");
+        c = CommandRouter.route("connect to wifi");
+        check(c.type != CommandRouter.TYPE_LINK, "wifi is not device linking");
+        c = CommandRouter.route("link the bluetooth speaker");
+        check(c.type != CommandRouter.TYPE_LINK, "bluetooth is not device linking");
+        c = CommandRouter.route("play candy crush");
+        checkEq(c.type, CommandRouter.TYPE_OPEN_APP, "play still works after link rule");
         // study help goes to the chat brain (answered + spoken), not to phone automation
         c = CommandRouter.route("write my essay on the industrial revolution");
         checkEq(c.type, CommandRouter.TYPE_CHAT, "essay -> study chat");
@@ -388,6 +403,8 @@ public final class TestMain {
         check(chatSys.contains("\"say\""), "chat prompt asks for JSON say/goal");
         check(chatSys.contains("\"goal\""), "chat prompt has goal field");
         check(chatSys.contains("Accessibility"), "chat prompt explains setup needs");
+        check(chatSys.contains("full-stack engineer"), "Dan is a full-stack engineer");
+        check(chatSys.contains("complete "), "code goes into say");
         // chat reply parsing: JSON envelope or plain text fallback
         CommandRouter.ChatReply cr = CommandRouter.parseChatReply("{\"say\":\"On it.\",\"goal\":\"Open Gmail and mark the invoice read\"}");
         checkEq(cr.say, "On it.", "chat reply say");
