@@ -12,7 +12,7 @@ installs `pymobiledevice3` for the iPhone driver, creates the desktop shortcuts
    You can re-run it any time with the **"Set me up - assistant"** button or by saying "Dan, set yourself up".
 3. Say or type **"play <name of a game>"** (or "Dan, play Candy Crush") -> Dan opens the installed game and
    plays it on autopilot until you say **"stop"**.
-4. **"Link my iPhone - automatic"** gives one link (`https://pilot.kafbuilder.net/?k=...`) for the iPhone
+4. **"Link my iPhone - automatic"** gives one link (`https://dan.kafbuilder.net/?k=...`) for the iPhone
    console (Add to Home Screen) - linked automatically, works anywhere.
 5. **Your installed iPhone games**: plug the iPhone into the PC, trust the computer, turn on Developer Mode,
    run the **PhonePilot Link iPhone** shortcut once (WebDriverAgent is bundled in `desktop\wda`; Apple needs

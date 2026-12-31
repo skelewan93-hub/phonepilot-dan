@@ -81,7 +81,7 @@ The agent's name is **Dan**. He is the same persona on the Android phone, the iP
 - **Setup assistant:** after install Dan's setup dialog runs automatically (Accessibility -> display over other apps -> AI key -> battery
   -> optional all-files access), button "Open the setting" jumps to the exact screen. Re-run any time with **Set me up** or "Dan, set yourself up".
 - **Tell Dan to connect:** "Dan, connect my iPhone" / "link my device" / "pair my iPad" / "connect me" -> Dan starts the cloud relay,
-  opens a 10-minute pairing window, shows/copies/shares the link, and the console at https://pilot.kafbuilder.net links **by itself**
+  opens a 10-minute pairing window, shows/copies/shares the link, and the console at https://dan.kafbuilder.net links **by itself**
   (one-button pairing, no code; the console also retries by itself and accepts a pasted link). "Link my iPhone - automatic" is the
   equivalent in-app button. **Linked check:** green "Linked" banner + "LINKED - live" header on the console; on the phone Dan says
   "Linked..." and the Remote control section shows "Linked HH:MM" plus "Cloud sync OK HH:MM:SS".
@@ -95,7 +95,7 @@ The agent's name is **Dan**. He is the same persona on the Android phone, the iP
   (stocks/forex/crypto rules, you log in yourself), "clean my phone", "scan my phone", browser assignments with --allow-study on the
   laptop, email tool (drafts by default), PDF/Word documents.
 - **Install:** `Install PhonePilot.bat` (laptop: shortcuts, key, pymobiledevice3, diagnostics) and `dist\PhonePilot.apk` (phone).
-  iPhone: console at https://pilot.kafbuilder.net (auto-link), own iPhone games via bundled WebDriverAgent (`desktop\wda_setup.py`).
+  iPhone: console at https://dan.kafbuilder.net (auto-link), own iPhone games via bundled WebDriverAgent (`desktop\wda_setup.py`).
 ## Talk to it ┬╖ email ┬╖ documents ┬╖ trading ┬╖ study
 **Voice & chat (Android app + iPhone console).** In PhonePilot tap **Speak** (or the bubble -> Talk) and say what you want;
 the app understands and answers out loud (TextToSpeech), and shows the reply:

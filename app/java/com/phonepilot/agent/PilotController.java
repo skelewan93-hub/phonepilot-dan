@@ -738,7 +738,7 @@ public final class PilotController implements OverlayManager.Callbacks {
         prefs.setRemoteEnabled(false);
     }
 
-    // ---------------------------------------------------------------- cloud relay (https://pilot.kafbuilder.net, private link code)
+    // ---------------------------------------------------------------- cloud relay (https://dan.kafbuilder.net, private link code)
     public boolean isCloudRunning() { return cloudRunning; }
     public String getLinkedNote() { return linkedNote; }
     public String getCloudSyncNote() { return cloudSyncNote; }
