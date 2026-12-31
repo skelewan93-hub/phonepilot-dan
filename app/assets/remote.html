@@ -294,7 +294,7 @@
   };
   function poll() {
     api('/api/state').then(function (s) {
-      if (s && s.mode !== undefined) { $('linkCard').classList.add('hide'); $('linkedBanner').classList.add('hide'); render(s); }
+      if (s && s.mode !== undefined) { $('linkCard').classList.add('hide'); $('linkedBanner').classList.add('hide'); $('reply').textContent = ''; render(s); }
       else {
         $('link').textContent = 'not linked';
         showLinkCard(token ? 'This device was unlinked - linking again???' : '');
@@ -309,8 +309,18 @@
   function sendTalk(text) {
     text = (text || '').trim();
     if (!text) return;
+    if (!token) {
+      showLinkCard('Not linked yet - this device cannot talk to Dan until it is linked. Press "Link this device now" above (or open the link the PhonePilot app copied).');
+      $('reply').textContent = 'Not linked yet - link this device first.';
+      try { window.scrollTo(0, 0); } catch (e) {}
+      return;
+    }
     $('talkText').value = '';
-    api('/api/talk', {method: 'POST', body: JSON.stringify({text: text})}).then(pollOnce);
+    $('reply').textContent = 'Sending to Dan...';
+    api('/api/talk', {method: 'POST', body: JSON.stringify({text: text})}).then(function (r) {
+      if (r && r.ok === false) { $('reply').textContent = 'Dan did not take that message (' + (r.error || 'error') + ') - is the phone connected?'; return; }
+      pollOnce();
+    }).catch(function () { $('reply').textContent = 'Could not reach the relay - check your connection.'; });
   }
   $('sendTalk').onclick = function () { sendTalk($('talkText').value); };
   $('mic').onclick = function () {

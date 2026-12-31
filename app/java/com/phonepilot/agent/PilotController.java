@@ -281,6 +281,10 @@ public final class PilotController implements OverlayManager.Callbacks {
                     });
                     return;
                 }
+                if (prefs.apiKey() == null || prefs.apiKey().trim().isEmpty()) {
+                    reply("I have no AI key yet. Tap 'Set me up' (or paste your DeepSeek key in the AI MODEL card) and then talk to me again.");
+                    return;
+                }
                 final String sys = CommandRouter.chatSystemPrompt(prefs.owner(), prefs.memoryForPrompt(1200), status, mode);
                 final String us = "The owner says: \"" + c.text + "\"";
                 final AgentClient.Config cfg = prefs.config();

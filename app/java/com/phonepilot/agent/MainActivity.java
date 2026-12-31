@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
-            refreshUi();
+            try { refreshUi(); } catch (Throwable t) { /* never let a UI glitch kill the refresh loop */ }
             h.postDelayed(this, 700);
         }
     };
