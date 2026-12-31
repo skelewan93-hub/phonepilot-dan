@@ -3,3 +3,6 @@ dist/
 debug.keystore
 *.iml
 .idea/
+
+__pycache__/
+*.pyc
