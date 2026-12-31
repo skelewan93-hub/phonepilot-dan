@@ -73,11 +73,21 @@
 </div>
 
 <div class="card">
+  <div class="label">Talk to PhonePilot</div>
+  <textarea id="talkText" style="min-height:52px" placeholder="Say: play Candy Crush / open Gmail / clean my phone / trade for me / stop"></textarea>
+  <div class="row">
+    <button id="mic" class="blue">Speak</button>
+    <button id="sendTalk" class="green">Send</button>
+  </div>
+  <div class="status" id="reply" style="margin-top:8px;font-size:13px;color:#a7f3d0">ΓÇª</div>
+</div>
+<div class="card">
   <div class="label">Task</div>
   <div class="row" id="taskRow">
     <button data-task="0">Play game</button>
     <button data-task="1">Phone</button>
-    <button data-task="2">Clean phone</button>
+    <button data-task="2">Clean</button>
+    <button data-task="3">Trade</button>
   </div>
   <textarea id="goal" placeholder="Goal…"></textarea>
   <div class="row"><button id="saveGoal" class="blue">Save goal &amp; task</button></div>
@@ -99,7 +109,7 @@
   var params = new URLSearchParams(location.search);
   var token = params.get('k') || localStorage.getItem('pilot_k') || '';
   if (params.get('k')) localStorage.setItem('pilot_k', token);
-  var goalDirty = false, task = -1, goalLoaded = false;
+  var goalDirty = false, task = -1, goalLoaded = false, lastReplySeq = 0;
 
   function $(id) { return document.getElementById(id); }
 
@@ -154,6 +164,15 @@
     $('storage').textContent = s.freeText + ' free of ' + s.totalText + (s.totalBytes ? '  (' + Math.round(used * 100) + '% used)' : '');
     $('storageBar').style.width = Math.round(used * 100) + '%';
 
+    if (s.replySeq !== undefined && s.replySeq !== lastReplySeq) {
+      lastReplySeq = s.replySeq;
+      if (s.reply) {
+        $('reply').textContent = s.reply;
+        try {
+          if (window.speechSynthesis) { window.speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(s.reply); u.lang = 'en-US'; window.speechSynthesis.speak(u); }
+        } catch (e) {}
+      }
+    }
     var ul = $('history');
     ul.innerHTML = '';
     var h = s.history && s.history.length ? s.history : ['No actions yet.'];
@@ -171,6 +190,27 @@
 
   function setMode(m) { api('/api/mode', {method: 'POST', body: JSON.stringify({mode: m})}).then(pollOnce); }
 
+  function sendTalk(text) {
+    text = (text || '').trim();
+    if (!text) return;
+    $('talkText').value = '';
+    api('/api/talk', {method: 'POST', body: JSON.stringify({text: text})}).then(pollOnce);
+  }
+  $('sendTalk').onclick = function () { sendTalk($('talkText').value); };
+  $('mic').onclick = function () {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { $('reply').textContent = 'This browser has no speech recognition - type instead.'; return; }
+    try {
+      var rec = new SR();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = function (e) { sendTalk(e.results[0][0].transcript); };
+      rec.onerror = function () { $('reply').textContent = 'I did not catch that - try again or type.'; };
+      rec.start();
+      $('reply').textContent = 'ListeningΓÇª';
+    } catch (e) { $('reply').textContent = 'Microphone not available.'; }
+  };
   $('m0').onclick = function () { setMode(0); };
   $('m1').onclick = function () { setMode(1); };
   $('m2').onclick = function () { setMode(2); };

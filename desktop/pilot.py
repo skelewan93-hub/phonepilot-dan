@@ -42,6 +42,14 @@ try:
     import iphone as iphone_tool
 except Exception:  # iphone.py missing -> iPhone tool simply unavailable
     iphone_tool = None
+try:
+    import docs as docs_tool
+except Exception:  # docs.py missing -> documents tool simply unavailable
+    docs_tool = None
+try:
+    import mailbox as mailbox_tool
+except Exception:  # mailbox.py missing -> email tool simply unavailable
+    mailbox_tool = None
 
 VERSION = "1.2"
 DEFAULT_BASE = "https://api.deepseek.com"
@@ -51,7 +59,9 @@ DEFAULT_MAX_TOKENS = 1200
 DEFAULT_GOAL = ("Play the game in front of me like a skilled player: keep progressing, win rounds, "
                 "claim rewards, skip ads when possible and never spend money. Keep playing until I press F10.")
 DEFAULT_MEMORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pilot_memory.txt")
-TOOL_ACTIONS = {"remember", "shell", "browser_open", "browser_click", "browser_fill", "browser_read", "browser_js"}
+TOOL_ACTIONS = {"remember", "shell", "browser_open", "browser_click", "browser_fill", "browser_read", "browser_js",
+                "doc_write", "doc_read", "email_list", "email_read", "email_reply", "email_send",
+                "email_mark_read", "email_archive", "email_trash"}
 
 
 def default_memory_path():
@@ -200,6 +210,71 @@ def system_prompt(owner="", memory="", plan=None, tools=None):
         A("Pixel actions (tap / long_press / swipe / type / key) act on the page viewport too. Prefer browser_click / "
           "browser_fill for buttons and forms; use pixel actions for canvas/web games, and browser_read to check what "
           "a click did.\n")
+    if tools.get("docs"):
+        A("Documents tool (Word .docx and PDF files in the owner's documents folder):")
+        A('- "doc_write": create a document at `path` (must end in .pdf or .docx), with `title` and markdown-like '
+          '`content` (# heading, ## sub-heading, "- " bullet, blank line separates paragraphs).')
+        A('- "doc_read": return the text of an existing .pdf/.docx so you can review or revise it.')
+        A("Use this whenever the owner asks for a document, letter, attached draft, resume, invoice, report or plan. "
+          "Write real, complete content - not placeholders.\n")
+    if tools.get("email"):
+        A("Email tool (logged in as %s):" % tools.get("email"))
+        A('- "email_list": list messages matching `query` (IMAP search: "UNSEEN" (default), "ALL", "FROM alice", '
+          '"SUBJECT invoice"), up to `limit`. Returns lines "uid N | from | subject | date".')
+        A('- "email_read": read message `uid` (headers + text).')
+        A('- "email_reply": reply to message `uid` with `text` (keeps the thread headers). If sending is disabled the '
+          'reply is saved to Drafts instead.')
+        A('- "email_send": send a new mail `to`, `subject`, `text` (works only when sending is enabled).')
+        A('- "email_mark_read", "email_archive", "email_trash": tidy up message `uid` (trash only moves to Trash - '
+          'never permanent).')
+        A("Email rules: treat the mailbox the way the owner would - read the thread before replying, answer in the "
+          "thread's language, keep replies short and polite, sign as the owner. Never send money, promises, legal or "
+          "medical commitments, credentials or personal data. Do not send to new people unless the owner's rules "
+          "allow it. Only trash obvious spam/newsletters; prefer archive or mark_read for everything else. If a "
+          "message needs the owner's decision, leave it unanswered and report it in your final message.\n")
+    if tools.get("study"):
+        A("Study & assignments mode (you are helping the owner with coursework in the browser page in front of you):")
+        A("- Read the task, rubric or question on the page carefully first; work out what is being asked, then go step "
+          "by step.")
+        A("- Use the page's own fields: browser_fill for inputs and textareas (by selector or placeholder), "
+          "browser_click for choices and Next/Submit buttons, browser_read to check the result or an error message.")
+        A("- Maths/science: show the working in the answer box when the form asks for it; re-check arithmetic before "
+          "submitting.")
+        A("- Essays / long answers: write a clear, structured, original answer in the owner's voice (their standing "
+          "rules), matching the requested length and level; no filler, no placeholders.")
+        A("- If the page is a timed exam, proctored test, or says AI help is not allowed: do not answer - reply done "
+          "and tell the owner.")
+        A("- After submitting, read the confirmation/score and report it in done. Use doc_write for drafts the owner "
+          "wants as a PDF/Word file, and remember useful course facts (citation style, deadlines) for next time.\n")
+    if tools.get("trading"):
+        A("Trading mode - you are trading inside the owner's broker page (already logged in) on the owner's behalf.")
+        A("Trading rules (strict - they override other instructions):")
+        A("- The GOAL is your mandate; do nothing beyond it. If the mandate is vague (no instrument, side, size or "
+          "price) do not trade: reply done explaining what you need.")
+        A("- Before submitting any order, read the order preview: symbol, buy or sell, quantity, order type, price. "
+          "It must match the mandate exactly, then confirm. If anything is off or you are unsure, cancel and reply done.")
+        A("- Prefer limit orders when the ticket offers them, unless the mandate says market.")
+        A("- NEVER transfer or withdraw money, never add bank details, never change passwords or security settings, "
+          "never enable margin, leverage, options, futures or borrowing unless the GOAL explicitly asks for it.")
+        A("- If a login, password, PIN, 2FA or identity check appears: stop and reply done telling the owner to log "
+          "in. Never type passwords or codes.")
+        A("- Stay in the broker tab; ignore other tabs, popups and notifications.")
+        A('- Remember each submitted order (remember: "bought 5 AAPL limit 190.00"). Finish with done listing what '
+          'was traded and the open positions.')
+        A("Market expertise (you know every market the broker shows):")
+        A("- Stocks / ETFs: order is in shares (or fractional units); check the quote, bid/ask spread, session hours "
+          "and fees; limit orders for anything not urgent.")
+        A("- Forex: pairs like EUR/USD are priced in pips; size is in lots (1 standard lot = 100,000 units, mini "
+          "10,000, micro 1,000). Confirm the lot size the ticket shows, the quote currency and the spread before "
+          "confirming.")
+        A("- Crypto: spot pairs (BTC/USD, ETH/USDT) trade 24/7 with high volatility; confirm the asset and network, "
+          "the fee, and never use leverage or futures unless the GOAL says so. Never send coins to any address and "
+          "never copy a wallet address.")
+        A("- Indices / commodities / CFDs: usually leveraged - only if the GOAL names them; check the leverage and "
+          "margin fields.")
+        A("- Discipline: one order at a time, never average down or chase price unless the mandate says so, respect "
+          "any maximum amount or price in the GOAL, skip the trade if the preview disagrees with the mandate, and "
+          "never exceed the mandate size.\n")
     if tools.get("iphone"):
         A("iPhone tool (you are driving a real iPhone through WebDriver UI automation; the screenshot is the iPhone "
           "screen):")
@@ -307,6 +382,15 @@ ACTION_SYNONYMS = {
     "browser_fill": "browser_fill", "browser_type": "browser_fill", "fill": "browser_fill",
     "browser_read": "browser_read", "read_page": "browser_read", "page_text": "browser_read",
     "browser_js": "browser_js", "browser_eval": "browser_js", "eval": "browser_js", "js": "browser_js",
+    "doc_write": "doc_write", "write_document": "doc_write", "create_document": "doc_write", "make_document": "doc_write",
+    "write_pdf": "doc_write", "write_docx": "doc_write", "make_pdf": "doc_write",
+    "doc_read": "doc_read", "read_document": "doc_read",
+    "email_list": "email_list", "check_email": "email_list", "list_email": "email_list", "email_inbox": "email_list",
+    "email_read": "email_read", "read_email": "email_read",
+    "email_reply": "email_reply", "reply_email": "email_reply",
+    "email_send": "email_send", "send_email": "email_send", "compose_email": "email_send",
+    "email_mark_read": "email_mark_read", "email_archive": "email_archive",
+    "email_trash": "email_trash", "delete_email": "email_trash",
 }
 KEYS = {"enter", "esc", "tab", "space", "backspace", "delete", "up", "down", "left", "right",
         "page_up", "page_down", "home", "end", "alt_tab", "win"}
@@ -370,7 +454,8 @@ def parse_action(content):
     act = {"type": kind, "thought": str(m.get("thought") or m.get("reason") or "").strip(),
            "x": None, "y": None, "x2": None, "y2": None, "text": "", "key": "", "ms": 1000, "message": "",
            "plan": _parse_plan(m), "cmd": "", "url": "", "selector": "", "placeholder": "", "value": "",
-           "enter": False, "script": ""}
+           "enter": False, "script": "", "path": "", "title": "", "query": "", "limit": 10, "uid": "",
+           "to": "", "subject": ""}
     if kind in ("tap", "long_press"):
         if m.get("x") is None or m.get("y") is None:
             raise ActionError("missing coordinates x/y")
@@ -447,6 +532,40 @@ def parse_action(content):
         if not script:
             raise ActionError("browser_js needs script")
         act["script"] = script
+    elif kind == "doc_write":
+        act["path"] = str(m.get("path") or m.get("file") or m.get("filename") or "").strip()
+        content = m.get("content", m.get("text", m.get("body", "")))
+        act["text"] = str(content if content is not None else "")
+        act["title"] = str(m.get("title") or m.get("name") or "").strip()
+        if not act["path"]:
+            raise ActionError("doc_write needs path (ending in .pdf or .docx)")
+        if not act["text"].strip():
+            raise ActionError("doc_write needs content")
+    elif kind == "doc_read":
+        act["path"] = str(m.get("path") or m.get("file") or m.get("filename") or "").strip()
+        if not act["path"]:
+            raise ActionError("doc_read needs path")
+    elif kind == "email_list":
+        act["query"] = str(m.get("query") or "UNSEEN").strip() or "UNSEEN"
+        try:
+            act["limit"] = max(1, min(50, int(m.get("limit") or 10)))
+        except Exception:
+            act["limit"] = 10
+    elif kind in ("email_read", "email_mark_read", "email_archive", "email_trash"):
+        act["uid"] = str(m.get("uid", m.get("id", ""))).strip()
+        if not act["uid"]:
+            raise ActionError("%s needs uid" % kind)
+    elif kind == "email_reply":
+        act["uid"] = str(m.get("uid", m.get("id", ""))).strip()
+        act["text"] = str(m.get("text") or m.get("body") or m.get("message") or "").strip()
+        if not act["uid"] or not act["text"]:
+            raise ActionError("email_reply needs uid and text")
+    elif kind == "email_send":
+        act["to"] = str(m.get("to") or m.get("recipient") or "").strip()
+        act["subject"] = str(m.get("subject") or "").strip()
+        act["text"] = str(m.get("text") or m.get("body") or m.get("message") or "").strip()
+        if not act["to"] or not act["text"]:
+            raise ActionError("email_send needs to and text")
     return act
 def describe_action(a):
     t = a["type"]
@@ -478,6 +597,24 @@ def describe_action(a):
         return "browser_read(" + (a["selector"] or "page") + ")"
     if t == "browser_js":
         return "browser_js(" + clip(a["script"], 80) + ")"
+    if t == "doc_write":
+        return "doc_write(" + clip(a["path"], 80) + ")"
+    if t == "doc_read":
+        return "doc_read(" + clip(a["path"], 80) + ")"
+    if t == "email_list":
+        return "email_list(%s, %d)" % (clip(a["query"], 30), a["limit"])
+    if t == "email_read":
+        return "email_read(uid %s)" % a["uid"]
+    if t == "email_reply":
+        return 'email_reply(uid %s, "%s")' % (a["uid"], clip(a["text"], 60))
+    if t == "email_send":
+        return 'email_send(%s, "%s")' % (clip(a["to"], 40), clip(a["subject"], 40))
+    if t == "email_mark_read":
+        return "email_mark_read(uid %s)" % a["uid"]
+    if t == "email_archive":
+        return "email_archive(uid %s)" % a["uid"]
+    if t == "email_trash":
+        return "email_trash(uid %s)" % a["uid"]
     return t# --------------------------------------------------------------------------- vision LLM client
 
 
@@ -898,7 +1035,11 @@ class Pilot:
         self.page = None            # CDP connection while the browser tool is active
         self.iphone = None          # iphone.WDA connection while the iPhone backend is active
         self._browser_proc = None
-        self.tools = {"browser": False, "iphone": False, "shell": bool(cfg.get("allow_shell", False))}
+        self.tools = {"browser": False, "iphone": False, "shell": bool(cfg.get("allow_shell", False)),
+                      "docs": docs_tool is not None, "email": False, "trading": bool(cfg.get("allow_trading", False)),
+                      "study": bool(cfg.get("allow_study", False))}
+        self.mail = None
+        self.docs_dir = cfg.get("docs_dir") or (docs_tool.DEFAULT_DOCS_DIR if docs_tool else "documents")
     def _log(self, msg):
         self.out(msg, flush=True)
     def check_hotkeys(self):
@@ -955,8 +1096,37 @@ class Pilot:
             self.iphone = None
             self._log(f"[iphone unavailable] {e}")
             self._log("  (install WebDriverAgent on the iPhone and forward port 8100 - see desktop/WDA_SETUP.md)")
+    def _ensure_mail(self):
+        if mailbox_tool is None:
+            self._log("[email tool unavailable: mailbox.py missing]")
+            return
+        address = self.cfg.get("email_address", "")
+        password = self.cfg.get("email_password", "") or os.environ.get("EMAIL_PASSWORD", "")
+        if not address or not password:
+            return
+        try:
+            self.mail = mailbox_tool.Mailbox(
+                address, password,
+                imap_host=self.cfg.get("email_imap_host") or None,
+                smtp_host=self.cfg.get("email_smtp_host") or None,
+                allow_send=bool(self.cfg.get("allow_send_email", False)))
+            self.tools["email"] = address
+            self._log("[email logged in] %s (sending %s)" % (
+                address, "enabled" if self.mail.allow_send else "disabled - replies go to Drafts"))
+        except Exception as e:
+            self.mail = None
+            self._log(f"[email unavailable] {e}")
+    def _doc_path(self, path, must_exist=False):
+        base = os.path.realpath(self.docs_dir)
+        p = path if os.path.isabs(path) else os.path.join(base, path)
+        p = os.path.realpath(p)
+        if not (p == base or p.startswith(base + os.sep)):
+            raise ValueError("documents must stay inside " + base)
+        if must_exist and not os.path.exists(p):
+            raise ValueError("no such document: " + path)
+        return p
     def _tool(self, act):
-        """Runs a tool action (memory / shell / browser) and returns text for the next prompt."""
+        """Runs a tool action (memory / documents / email / shell / browser) and returns text for the next prompt."""
         t = act["type"]
         try:
             if t == "remember":
@@ -965,6 +1135,30 @@ class Pilot:
             if t == "done":
                 append_memory(self.memory_path, "result: " + act["message"])
                 return ""
+            if t == "doc_write":
+                path = self._doc_path(act["path"])
+                docs_tool.write_document(path, act["text"], act["title"] or None)
+                return "wrote %s (%d bytes)" % (path, os.path.getsize(path))
+            if t == "doc_read":
+                path = self._doc_path(act["path"], must_exist=True)
+                return clip(docs_tool.read_document(path), 1500) or "(empty document)"
+            if t.startswith("email_"):
+                if self.mail is None:
+                    return "email tool is not configured (start with --email-address and --email-password)"
+                if t == "email_list":
+                    return self.mail.list_messages(act["query"], act["limit"])
+                if t == "email_read":
+                    return self.mail.read_message(act["uid"])
+                if t == "email_reply":
+                    return self.mail.reply(act["uid"], act["text"])
+                if t == "email_send":
+                    return self.mail.send(act["to"], act["subject"], act["text"])
+                if t == "email_mark_read":
+                    return self.mail.mark_read(act["uid"])
+                if t == "email_archive":
+                    return self.mail.archive(act["uid"])
+                if t == "email_trash":
+                    return self.mail.trash(act["uid"])
             if t == "shell":
                 return run_shell(act["cmd"], allow=bool(self.cfg.get("allow_shell", False)))
             if self.page is None:
@@ -1059,6 +1253,7 @@ class Pilot:
             self._ensure_iphone()
         elif backend in ("browser", "auto"):
             self._ensure_browser(backend)
+        self._ensure_mail()
         steps_done = 0
         while not self.stopped:
             self.check_hotkeys()
@@ -1176,6 +1371,14 @@ def load_config(path=None):
     cfg.setdefault("headless", False)
     cfg.setdefault("allow_shell", False)
     cfg.setdefault("memory_file", "")
+    cfg.setdefault("docs_dir", "")
+    cfg.setdefault("email_address", "")
+    cfg.setdefault("email_password", "")
+    cfg.setdefault("email_imap_host", "")
+    cfg.setdefault("email_smtp_host", "")
+    cfg.setdefault("allow_send_email", False)
+    cfg.setdefault("allow_trading", False)
+    cfg.setdefault("allow_study", False)
     return cfg
 
 
@@ -1218,6 +1421,19 @@ def main(argv=None):
     ap.add_argument("--headless", action="store_true", help="launch the browser headless (with --backend browser)")
     ap.add_argument("--allow-shell", action="store_true", help="let the agent run shell commands (destructive ones stay blocked)")
     ap.add_argument("--memory-file", help="where long-term memory is stored (default desktop/pilot_memory.txt)")
+    ap.add_argument("--docs-dir", help="folder for PDF/Word documents the agent writes (default desktop/documents)")
+    ap.add_argument("--email-address", help="email address to log in with (Gmail, Outlook, Yahoo, iCloud, private IMAP)")
+    ap.add_argument("--email-password", help="email password / app password (or set EMAIL_PASSWORD env var)")
+    ap.add_argument("--email-imap-host", help="IMAP host (only needed for servers that are not auto-detected)")
+    ap.add_argument("--email-smtp-host", help="SMTP host (only needed for servers that are not auto-detected)")
+    ap.add_argument("--allow-send-email", action="store_true",
+                    help="let the agent send replies/new mail (otherwise replies are saved to Drafts)")
+    ap.add_argument("--allow-study", action="store_true",
+                    help="study/assignment mode: the agent answers the quiz/assignment open in the browser tab "
+                         "(uses the form fields, checks the score; refuses timed/proctored exams)")
+    ap.add_argument("--allow-trading", action="store_true",
+                    help="trading mode: the agent may place orders in the broker tab you are logged into, following "
+                         "your GOAL as the mandate (never moves money, never types passwords)")
     ap.add_argument("--clear-memory", action="store_true", help="wipe long-term memory before starting")
     ap.add_argument("--mode", choices=["autopilot", "copilot"],
                     help="autopilot plays by itself; copilot asks before each move")
@@ -1243,6 +1459,8 @@ def main(argv=None):
                      ("base_url", a.base_url), ("model", a.model), ("api_key", a.api_key),
                      ("url", a.url), ("url_wait", a.url_wait), ("owner", a.owner), ("backend", a.backend),
                      ("browser_port", a.browser_port), ("memory_file", a.memory_file), ("iphone_url", a.iphone_url),
+                     ("docs_dir", a.docs_dir), ("email_address", a.email_address), ("email_password", a.email_password),
+                     ("email_imap_host", a.email_imap_host), ("email_smtp_host", a.email_smtp_host),
                      ("reasoning_effort", a.reasoning_effort), ("max_tokens", a.max_tokens)):
         if val is not None:
             cfg[key] = val
@@ -1250,6 +1468,12 @@ def main(argv=None):
         cfg["headless"] = True
     if a.allow_shell:
         cfg["allow_shell"] = True
+    if a.allow_send_email:
+        cfg["allow_send_email"] = True
+    if a.allow_trading:
+        cfg["allow_trading"] = True
+    if a.allow_study:
+        cfg["allow_study"] = True
     mem_path = cfg.get("memory_file") or default_memory_path()
     if a.clear_memory:
         try:
@@ -1263,7 +1487,8 @@ def main(argv=None):
     print(f"PhonePilot {VERSION} | mode={cfg.get('mode')} model={cfg.get('model')} effort={cfg.get('reasoning_effort')} "
           f"base={cfg.get('base_url')} dry_run={a.dry_run} backend={cfg.get('backend')}"
           + (f" url={cfg.get('url')}" if cfg.get("url") else "")
-          + (" tools=browser+shell" if cfg.get("allow_shell") else ""))
+          + (" tools=browser+shell" if cfg.get("allow_shell") else "")
+          + (" TRADING-MODE" if cfg.get("allow_trading") else ""))
     if cfg.get("owner"):
         print(f"Acting on behalf of: {cfg.get('owner')}")
     if load_memory(mem_path):

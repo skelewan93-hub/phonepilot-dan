@@ -22,6 +22,7 @@ public final class TestMain {
         testActionParser();
         testPrompt();
         testFmt();
+        testRouter();
         testRemote();
         testClient();
         System.out.println("ALL TESTS PASSED (" + passed + " checks)");
@@ -212,6 +213,18 @@ public final class TestMain {
         check(plain.contains("(nothing yet"), "empty memory placeholder");
         check(!plain.contains("1. claim daily reward"), "no plan when empty");
         check(plain.contains("Take initiative"), "game prompt asks for initiative");
+        String trade = PromptBuilder.systemPrompt(PromptBuilder.TASK_TRADE);
+        check(trade.contains("Trading rules"), "trade prompt has rules");
+        check(trade.contains("NEVER transfer or withdraw money"), "trade prompt forbids money movement");
+        check(trade.contains("login, password, PIN, 2FA"), "trade prompt stops at login screens");
+        check(trade.contains("order preview"), "trade prompt verifies order preview");
+        check(trade.contains("margin, leverage, options"), "trade prompt forbids margin unless asked");
+        check(trade.contains("Market expertise"), "trade prompt has market expertise");
+        check(trade.contains("Forex"), "trade prompt covers forex");
+        check(trade.contains("Crypto"), "trade prompt covers crypto");
+        check(trade.contains("1 standard lot = 100,000 units"), "trade prompt explains lots");
+        check(trade.contains("Never send coins"), "trade prompt forbids coin transfers");
+        check(!game.contains("Trading rules"), "game prompt has no trading block");
         check(game.contains("Game skills"), "game skills present in game prompt");
         check(game.contains("How you think"), "thinking loop present");
         check(game.contains("\"open_app\""), "open_app documented");
@@ -225,6 +238,90 @@ public final class TestMain {
         check(empty.contains("(no goal given"), "empty goal placeholder");
     }
 
+    // ------------------------------------------------------------------ CommandRouter (voice / chat commands)
+    private static void testRouter() {
+        CommandRouter.Command c = CommandRouter.route("play Candy Crush");
+        checkEq(c.type, CommandRouter.TYPE_OPEN_APP, "play game -> open app");
+        checkEq(c.app, "candy crush", "game name extracted");
+        check(c.play, "play implies autopilot");
+        checkEq(c.mode, CommandRouter.MODE_AUTOPILOT, "play mode autopilot");
+        checkEq(c.task, PromptBuilder.TASK_GAME, "play task game");
+        c = CommandRouter.route("Play Subway Surfers on autopilot please");
+        checkEq(c.app, "subway surfers", "noise words stripped");
+        checkEq(c.mode, CommandRouter.MODE_AUTOPILOT, "explicit autopilot");
+        c = CommandRouter.route("open candy crush and play it in copilot");
+        checkEq(c.type, CommandRouter.TYPE_OPEN_APP, "open and play");
+        checkEq(c.app, "candy crush", "app before 'and play it'");
+        check(c.play, "and play it => play");
+        checkEq(c.mode, CommandRouter.MODE_COPILOT, "copilot mode");
+        c = CommandRouter.route("Open Gmail");
+        checkEq(c.type, CommandRouter.TYPE_OPEN_APP, "open gmail");
+        checkEq(c.app, "gmail", "gmail app");
+        check(!c.play, "just open, no autopilot");
+        c = CommandRouter.route("launch spotify");
+        checkEq(c.app, "spotify", "launch verb");
+        c = CommandRouter.route("stop");
+        checkEq(c.type, CommandRouter.TYPE_STOP, "stop");
+        c = CommandRouter.route("Stop playing!");
+        checkEq(c.type, CommandRouter.TYPE_STOP, "stop playing");
+        c = CommandRouter.route("shut up");
+        checkEq(c.type, CommandRouter.TYPE_STOP, "shut up");
+        c = CommandRouter.route("autopilot");
+        checkEq(c.type, CommandRouter.TYPE_MODE, "mode switch");
+        checkEq(c.mode, CommandRouter.MODE_AUTOPILOT, "autopilot switch");
+        c = CommandRouter.route("turn on copilot");
+        checkEq(c.mode, CommandRouter.MODE_COPILOT, "copilot switch");
+        c = CommandRouter.route("take over");
+        checkEq(c.mode, CommandRouter.MODE_AUTOPILOT, "take over => autopilot");
+        c = CommandRouter.route("turn on autopilot");
+        checkEq(c.type, CommandRouter.TYPE_MODE, "turn on autopilot is a mode switch, not a goal");
+        c = CommandRouter.route("clean my phone");
+        checkEq(c.type, CommandRouter.TYPE_GOAL, "clean => goal");
+        checkEq(c.task, PromptBuilder.TASK_CARE, "clean task care");
+        checkEq(c.mode, CommandRouter.MODE_AUTOPILOT, "clean autopilot");
+        c = CommandRouter.route("free up space");
+        checkEq(c.task, PromptBuilder.TASK_CARE, "free up space => care");
+        c = CommandRouter.route("reply to John's email telling him I'll be late");
+        checkEq(c.type, CommandRouter.TYPE_GOAL, "reply is a phone goal");
+        checkEq(c.task, PromptBuilder.TASK_PHONE, "reply task phone");
+        checkEq(c.mode, CommandRouter.MODE_AUTOPILOT, "reply autopilot");
+        c = CommandRouter.route("turn on battery saver");
+        checkEq(c.type, CommandRouter.TYPE_GOAL, "turn on battery saver is a goal");
+        c = CommandRouter.route("check my messages");
+        checkEq(c.type, CommandRouter.TYPE_GOAL, "check messages goal");
+        // trading commands
+        c = CommandRouter.route("trade for me");
+        checkEq(c.type, CommandRouter.TYPE_GOAL, "trade is a goal");
+        checkEq(c.task, CommandRouter.TASK_TRADE, "trade task");
+        checkEq(c.mode, CommandRouter.MODE_AUTOPILOT, "trade autopilot");
+        c = CommandRouter.route("start trading in copilot please");
+        checkEq(c.task, CommandRouter.TASK_TRADE, "trading task");
+        checkEq(c.mode, CommandRouter.MODE_COPILOT, "trading copilot");
+        c = CommandRouter.route("invest 500 in apple");
+        checkEq(c.task, CommandRouter.TASK_TRADE, "invest -> trade task");
+        // study help goes to the chat brain (answered + spoken), not to phone automation
+        c = CommandRouter.route("write my essay on the industrial revolution");
+        checkEq(c.type, CommandRouter.TYPE_CHAT, "essay -> study chat");
+        c = CommandRouter.route("help me with my homework");
+        checkEq(c.type, CommandRouter.TYPE_CHAT, "homework -> study chat");
+        c = CommandRouter.route("explain question 3 on my worksheet");
+        checkEq(c.type, CommandRouter.TYPE_CHAT, "worksheet -> study chat");
+        String chatSys = CommandRouter.chatSystemPrompt("", "", "Idle", CommandRouter.MODE_OFF);
+        check(chatSys.contains("schoolwork"), "chat prompt covers schoolwork");
+        check(chatSys.contains("proctored exam"), "chat prompt refuses proctored exams");
+        c = CommandRouter.route("what are you doing right now?");
+        checkEq(c.type, CommandRouter.TYPE_CHAT, "question is chat");
+        c = CommandRouter.route("hello, how are you?");
+        checkEq(c.type, CommandRouter.TYPE_CHAT, "greeting is chat");
+        c = CommandRouter.route("");
+        checkEq(c.type, CommandRouter.TYPE_CHAT, "empty is chat");
+        String sys = CommandRouter.chatSystemPrompt("I am Alex. Never spend money.", "- remembers things",
+                "Autopilot armed", CommandRouter.MODE_AUTOPILOT);
+        check(sys.contains("I am Alex. Never spend money."), "chat prompt has owner rules");
+        check(sys.contains("Autopilot armed"), "chat prompt has status");
+        check(sys.contains("spoken sentences"), "chat prompt asks for short spoken answers");
+        check(sys.contains("never promise payments"), "chat prompt has safety");
+    }
     // ------------------------------------------------------------------ Fmt
 
     private static void testFmt() {

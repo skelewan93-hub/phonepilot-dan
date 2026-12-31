@@ -15,5 +15,14 @@
   "max_side": 1024,
   "max_steps": 0,
   "allow_shell": false,
-  "memory_file": ""
+  "memory_file": "",
+  "docs_dir": "",
+  "email_address": "",
+  "email_password": "",
+  "email_imap_host": "",
+  "email_smtp_host": "",
+  "allow_send_email": false,
+  "allow_trading": false,
+  "allow_study": false,
+  "iphone_url": ""
 }

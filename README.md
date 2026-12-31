@@ -71,7 +71,45 @@ python desktop\pilot.py --mode copilot --goal "Play this game like a skilled pla
   `--backend browser --headless --url http://127.0.0.1:8787/demo_game.html` (a 10-target clicker; live-verified with DeepSeek flash).
 - Limits: screen backend captures the primary monitor only; exclusive DirectInput games may ignore synthetic input;
   Windows desktop must be unlocked.
-## iPhone / iOS
+## Talk to it ┬╖ email ┬╖ documents ┬╖ trading ┬╖ study
+**Voice & chat (Android app + iPhone console).** In PhonePilot tap **Speak** (or the bubble -> Talk) and say what you want;
+the app understands and answers out loud (TextToSpeech), and shows the reply:
+- "play Candy Crush" / "open Candy Crush and play it in copilot" -> opens the app and starts Autopilot/Copilot on it
+- "open Gmail" -> opens the app ┬╖ "clean my phone" -> phone-care Autopilot ┬╖ "stop" -> everything off
+- "reply to John's email telling him I'll be late" / "turn on battery saver" -> runs it as your goal
+- "write my essay on ...", "help me with my homework", "what are you doing?" -> answered by the chat brain (deepseek-v4-flash)
+  and spoken back. Command parsing is pure Java (`CommandRouter`, unit-tested). The iPhone remote console has the same
+  Talk box with a microphone and speaks replies with `speechSynthesis`.
+**Email tool (desktop, `desktop/mailbox.py`, stdlib IMAP/SMTP).** Any provider - Gmail (app password), Outlook/Hotmail,
+Yahoo, iCloud, GMX, Zoho or a private IMAP/SMTP server (auto-detected per domain, or `--email-imap-host/--email-smtp-host`).
+```powershell
+python desktop\pilot.py --email-address you@gmail.com --email-password "<app password>" ^
+  --goal "Clear my inbox: answer the emails that need a short reply, archive newsletters, trash obvious spam."
+```
+Actions: `email_list` (IMAP query), `email_read`, `email_reply` (keeps thread headers), `email_send`, `email_mark_read`,
+`email_archive`, `email_trash`. **Sending is off by default** - replies are saved to Drafts; add `--allow-send-email` to send.
+Trash only moves to Trash (never expunged). The prompts make it read the thread, answer in the thread's language, never
+send money/promises/credentials, and leave anything that needs your decision for you.
+**Documents tool (desktop, `desktop/docs.py`, stdlib).** `doc_write` makes real **Word `.docx`** or **PDF** files from
+markdown-lite content (`# heading`, `## sub`, `- bullet`, paragraphs); `doc_read` extracts text back so the agent can
+review or revise. Files are sandboxed to `--docs-dir` (default `desktop/documents`).
+**Trading mode (Android task "Trade - my broker account" and desktop `--allow-trading`).** You log in to the broker
+yourself (browser tab or app) - the agent never types passwords/2FA; if a login screen appears it stops and tells you.
+The GOAL is the mandate (instrument, side, size, price); it reads the order preview and confirms only if it matches.
+Hard rules in the prompt: never transfer/withdraw money, never add bank details, never enable margin/leverage/options/
+futures unless the mandate says so, one order at a time, respect max amount, `remember` every order, finish with a
+report. Market expertise included for **stocks/ETFs, forex (pips, lots 100k/10k/1k, spread, quote currency), crypto
+(spot, 24/7, fees, never send coins, no leverage unless asked), indices/commodities/CFDs (leverage check)**.
+`--mode copilot` makes you approve every order; `--mode autopilot` trades until F10. Try it on the local paper broker:
+`--backend browser --allow-trading --url http://127.0.0.1:8787/demo_trader.html --goal "Buy 5 AAPL at market with a limit 180"`.
+**Study & assignments mode (desktop `--allow-study`, browser backend).** For the quiz/assignment open in the browser tab:
+reads the question, works step by step, fills inputs/textareas with `browser_fill`, picks choices and clicks
+Next/Submit with `browser_click`, reads the score back with `browser_read`, writes essays in your voice, and refuses
+timed/proctored exams. Local practice page: `--backend browser --allow-study --url http://127.0.0.1:8787/demo_quiz.html`.
+On Android, study questions sent via Speak/chat are answered and spoken by the chat brain.
+(Use this as a study helper; submitting graded work is your responsibility and subject to your school's rules.)
+Demo pages served from `desktop/` with `python -m http.server 8787 --directory desktop`: `demo_game.html` (clicker),
+`demo_quiz.html` (assignment), `demo_trader.html` (paper broker).## iPhone / iOS
 Apple does not let an app tap other apps, read their screens or draw over them (no AccessibilityService equivalent,
 no touch injection, overlays not allowed over other apps). So there are two different things:
 1. **Driving your installed iPhone games (what you asked for)** - works through Apple's own automation channel,
@@ -91,11 +129,13 @@ Needs JDK 11+ and an Android SDK with `platforms/android-33` + `build-tools/33.0
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1       # -> dist\PhonePilot.apk (signed with local debug.keystore)
-powershell -ExecutionPolicy Bypass -File tools\test.ps1   # 165 JVM checks for the pure-Java Android core
-python desktop\test_pilot.py                              # 44 unit tests for the laptop agent (tools, iPhone, browser, memory, plans)
+powershell -ExecutionPolicy Bypass -File tools\test.ps1   # 226 JVM checks for the pure-Java Android core
+python desktop\test_pilot.py                              # 55 unit tests for the laptop agent (tools, iPhone, browser, email, docs, trading, study, memory, plans)
 python desktop\pilot.py --selftest                        # live check: screen capture + input plumbing
 python desktop\browser.py --selftest                      # live check: headless Chrome over CDP
 python desktop\iphone.py --selftest                       # check the WebDriverAgent client against a mock WDA
+python desktop\mailbox.py --selftest                    # email tool against an in-process fake IMAP/SMTP
+python desktop\docs.py --selftest                       # writes and reads a test .docx and .pdf
 ```
 
 Code layout (`app/java/com/phonepilot/agent`):

@@ -13,6 +13,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pilot  # noqa: E402
 import iphone  # noqa: E402
+import docs as docs_tool  # noqa: E402
+import mailbox as mailbox_tool  # noqa: E402
 
 
 class ActionParsing(unittest.TestCase):
@@ -447,6 +449,34 @@ class Autonomy(unittest.TestCase):
                     '{"action":"browser_js"}', '{"action":"browser_click"}', '{"action":"remember"}']:
             with self.assertRaises(pilot.ActionError):
                 pilot.parse_action(bad)
+    def test_trading_mode_prompt(self):
+        tr = pilot.system_prompt(tools={"trading": True})
+        self.assertIn("Trading mode", tr)
+        self.assertIn("Trading rules", tr)
+        self.assertIn("NEVER transfer or withdraw money", tr)
+        self.assertIn("login, password, PIN, 2FA", tr)
+        self.assertIn("order preview", tr)
+        self.assertIn("margin, leverage, options", tr)
+        self.assertIn("Market expertise", tr)
+        self.assertIn("Forex", tr)
+        self.assertIn("Crypto", tr)
+        self.assertIn("1 standard lot = 100,000 units", tr)
+        self.assertIn("Never send coins", tr)
+        self.assertNotIn("Trading rules", pilot.system_prompt())
+        p = pilot.Pilot({"goal": "buy 5 AAPL", "allow_trading": True, "memory_file": os.path.join(tempfile.mkdtemp(), "m.txt")})
+        self.assertTrue(p.tools["trading"])
+        p2 = pilot.Pilot({"goal": "x", "memory_file": os.path.join(tempfile.mkdtemp(), "m.txt")})
+        self.assertFalse(p2.tools["trading"])
+    def test_study_mode_prompt(self):
+        st = pilot.system_prompt(tools={"study": True, "browser": True})
+        self.assertIn("Study & assignments mode", st)
+        self.assertIn("timed exam", st)
+        self.assertIn("browser_fill", st)
+        self.assertIn("doc_write", st)
+        self.assertNotIn("Study & assignments mode", pilot.system_prompt())
+        p = pilot.Pilot({"goal": "do my assignment", "allow_study": True, "memory_file": os.path.join(tempfile.mkdtemp(), "m.txt")})
+        self.assertTrue(p.tools["study"])
+        self.assertFalse(pilot.Pilot({"goal": "x", "memory_file": os.path.join(tempfile.mkdtemp(), "m.txt")}).tools["study"])
     def test_memory_roundtrip(self):
         path = os.path.join(tempfile.mkdtemp(), "mem.txt")
         self.assertEqual(pilot.load_memory(path), "")
@@ -618,6 +648,186 @@ class IPhoneBackend(unittest.TestCase):
         self.assertIn(("home",), dev.calls)
         self.assertIn('unknown key "back"', seen[6][1])   # rejection surfaced to the model next turn
         self.assertIn("iPhone game over", pilot.load_memory(mem))
+class DocsTool(unittest.TestCase):
+    def test_docx_roundtrip_and_structure(self):
+        import zipfile
+        import xml.etree.ElementTree as ET
+        d = tempfile.mkdtemp()
+        p = docs_tool.write_document(os.path.join(d, "letter.docx"), "# Hello\n\nFirst paragraph.\n\n## Details\n- one\n- two\n\nLast line.", "My Letter")
+        with zipfile.ZipFile(p) as z:
+            names = set(z.namelist())
+            self.assertEqual(names, {"[Content_Types].xml", "_rels/.rels", "word/document.xml"})
+            ET.fromstring(z.read("word/document.xml"))     # well-formed XML
+            text = docs_tool.read_docx(p)
+        self.assertIn("My Letter", text)
+        self.assertIn("First paragraph.", text)
+        self.assertIn("\u2022  one", text)
+        self.assertIn("Last line.", text)
+    def test_pdf_roundtrip_and_xref(self):
+        d = tempfile.mkdtemp()
+        p = docs_tool.write_document(os.path.join(d, "report.pdf"), "Line one.\n" + ("word " * 1600) + "\n- bullet A\n- bullet B", "Annual Report")
+        data = open(p, "rb").read()
+        self.assertTrue(data.startswith(b"%PDF-1.4"))
+        self.assertTrue(data.rstrip().endswith(b"%%EOF"))
+        text = docs_tool.read_pdf(p)
+        self.assertIn("Annual Report", text)
+        self.assertIn("bullet B", text)
+        pages = data.count(b"/Type /Page ") + data.count(b"/Type /Page\n")
+        self.assertGreaterEqual(pages, 2)                      # long text wraps onto more pages
+        # xref offsets must point at "N 0 obj"
+        xref_pos = int(data.rsplit(b"startxref", 1)[1].split(b"%%EOF")[0].strip())
+        self.assertTrue(data[xref_pos:xref_pos + 4] == b"xref")
+        table = data[xref_pos:].split(b"\n")
+        count = int(table[1].split()[1])
+        for i in range(1, count):
+            off = int(table[2 + i].split()[0])
+            self.assertTrue(data[off:off + 40].startswith(f"{i} 0 obj".encode()), f"obj {i} at {off}")
+        with self.assertRaises(ValueError):
+            docs_tool.write_document(os.path.join(d, "x.txt"), "hi")
+    def test_doc_write_tool_loop_and_sandbox(self):
+        pil = pilot
+        saved_llm = pil.llm_act
+        d = tempfile.mkdtemp()
+        replies = iter([
+            '{"thought":"write the letter","action":"doc_write","path":"letter.pdf","title":"To Bob",'
+            '"content":"# Hello Bob\\n\\nThanks for your message.\\n\\n- point one\\n- point two"}',
+            '{"thought":"check it","action":"doc_read","path":"letter.pdf"}',
+            '{"thought":"escape attempt","action":"doc_write","path":"../evil.pdf","content":"x"}',
+            '{"thought":"done","action":"done","message":"letter written"}',
+        ])
+        seen = []
+        pil.llm_act = lambda cfg, system, user, png, json_mode=True: (
+            seen.append((system, user)) or pil.LLMResult(content=next(replies)))
+        try:
+            cfg = {"goal": "Draft a letter to Bob as a PDF", "mode": "autopilot", "delay": 0, "docs_dir": d,
+                   "memory_file": os.path.join(d, "mem.txt")}
+            p = pil.Pilot(cfg, dry_run=True, out=lambda m, **k: None)
+            p.page = FakePage()      # avoid screen capture; page text drives the loop
+            turns = p.run()
+        finally:
+            pil.llm_act = saved_llm
+        self.assertEqual(turns, 4)
+        out_pdf = os.path.join(d, "letter.pdf")
+        self.assertTrue(os.path.exists(out_pdf))
+        self.assertIn("Hello Bob", docs_tool.read_pdf(out_pdf))
+        self.assertIn("Documents tool", seen[0][0])
+        self.assertIn("doc_write", seen[0][0])
+        self.assertIn("wrote", seen[1][1])
+        self.assertIn("Thanks for your message", seen[2][1])          # doc_read fed the text back
+        self.assertIn("must stay inside", seen[3][1])                  # sandbox refusal surfaced
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(d), "evil.pdf")))
+class EmailTool(unittest.TestCase):
+    def _box(self, allow_send=False):
+        self.smtp_seen = []
+        def smtp_factory(host, port, timeout):
+            s = mailbox_tool.FakeSMTP(host, port, timeout)
+            self.smtp_seen.append(s)
+            return s
+        self.box = mailbox_tool.Mailbox("me@gmail.com", "pw", allow_send=allow_send,
+                                        imap_factory=mailbox_tool.FakeIMAP, smtp_factory=smtp_factory)
+        return self.box
+    def test_pure_helpers(self):
+        self.assertEqual(mailbox_tool.reply_subject("Hi"), "Re: Hi")
+        self.assertEqual(mailbox_tool.reply_subject("Re: Hi"), "Re: Hi")
+        self.assertEqual(mailbox_tool.reply_subject(""), "Re: (no subject)")
+        self.assertEqual(mailbox_tool.provider_for("a@gmail.com")[0], "imap.gmail.com")
+        self.assertEqual(mailbox_tool.provider_for("a@outlook.com")[2], "smtp-mail.outlook.com")
+        self.assertEqual(mailbox_tool.provider_for("a@icloud.com")[0], "imap.mail.me.com")
+        self.assertIsNone(mailbox_tool.provider_for("a@nowhere.test"))
+        self.assertIn("Big sale", mailbox_tool.html_to_text("<b>Big sale</b> only today!<br><a href='#'>Open</a>"))
+        self.assertEqual(mailbox_tool.strip_quoted("new text\n> quoted\nOn Mon x wrote:\nold"), "new text")
+        with self.assertRaises(mailbox_tool.MailError):
+            mailbox_tool.Mailbox("x@nowhere.test", "pw")
+    def test_list_read_reply_draft(self):
+        box = self._box(allow_send=False)
+        listing = box.list_messages("ALL", 10)
+        self.assertIn("uid 1", listing)
+        self.assertIn("Invoice question", listing)
+        self.assertIn("uid 2", listing)
+        body = box.read_message(1)
+        self.assertIn("send the invoice", body)
+        self.assertNotIn("old quoted text", body)
+        r = box.reply(1, "Sure - invoice attached.")
+        self.assertIn("Drafts", r)
+        folder, raw = box._box.appended[0]
+        self.assertIn(b"Re: Invoice question", raw)
+        self.assertIn(b"In-Reply-To: <msg1@example.com>", raw)
+        self.assertIn(b"To: Alice <alice@example.com>", raw)
+        self.assertEqual(len(self.smtp_seen), 0)                      # nothing sent
+        self.assertIn("disabled", box.send("bob@example.com", "Hi", "text"))
+    def test_reply_send_and_tidy(self):
+        box = self._box(allow_send=True)
+        r = box.reply(1, "Sending for real")
+        self.assertIn("sent reply", r)
+        sent = self.smtp_seen[0].sent[0]
+        self.assertEqual(sent["Subject"], "Re: Invoice question")
+        self.assertEqual(sent["In-Reply-To"], "<msg1@example.com>")
+        self.assertIn("sent to bob@example.com", box.send("bob@example.com", "Hello", "Body"))
+        self.assertEqual(box.mark_read(2), "marked uid 2 as read")
+        self.assertIn("Trash", box.trash(2))
+        self.assertIn("Archive", box.archive(1))
+        self.assertTrue(any(op == "+FLAGS" and "\\Deleted" in flags for _, op, flags in box._box.stored))
+        self.assertFalse(any("expunge" in str(s).lower() for s in box._box.stored))  # never permanent
+    def test_email_actions_parse(self):
+        a = pilot.parse_action('{"action":"email_list","query":"UNSEEN","limit":5}')
+        self.assertEqual((a["type"], a["query"], a["limit"]), ("email_list", "UNSEEN", 5))
+        a = pilot.parse_action('{"action":"check_email"}')
+        self.assertEqual((a["type"], a["query"], a["limit"]), ("email_list", "UNSEEN", 10))
+        a = pilot.parse_action('{"action":"email_read","uid":"12"}')
+        self.assertEqual((a["type"], a["uid"]), ("email_read", "12"))
+        a = pilot.parse_action('{"action":"email_reply","uid":12,"text":"Thanks!"}')
+        self.assertEqual((a["type"], a["uid"], a["text"]), ("email_reply", "12", "Thanks!"))
+        a = pilot.parse_action('{"action":"send_email","to":"bob@x.com","subject":"Hi","text":"Hello"}')
+        self.assertEqual((a["type"], a["to"], a["subject"]), ("email_send", "bob@x.com", "Hi"))
+        for bad in ['{"action":"email_read"}', '{"action":"email_reply","uid":"1"}',
+                    '{"action":"email_reply","text":"x"}', '{"action":"email_send","to":"a@b.c"}']:
+            with self.assertRaises(pilot.ActionError):
+                pilot.parse_action(bad)
+    def test_email_in_loop(self):
+        box = self._box(allow_send=False)
+        saved_llm = pilot.llm_act
+        replies = iter([
+            '{"thought":"look at the inbox","action":"email_list","query":"UNSEEN","limit":5}',
+            '{"thought":"open the invoice mail","action":"email_read","uid":"1"}',
+            '{"thought":"draft an answer","action":"email_reply","uid":"1","text":"Sure, sending it today."}',
+            '{"thought":"done","action":"done","message":"answered the invoice email (draft)"}',
+        ])
+        seen = []
+        pilot.llm_act = lambda cfg, system, user, png, json_mode=True: (
+            seen.append((system, user)) or pilot.LLMResult(content=next(replies)))
+        try:
+            d = tempfile.mkdtemp()
+            cfg = {"goal": "Reply to the invoice email for me", "mode": "autopilot", "delay": 0,
+                   "memory_file": os.path.join(d, "mem.txt")}
+            p = pilot.Pilot(cfg, dry_run=True, out=lambda m, **k: None)
+            p.page = FakePage()
+            p.mail = box
+            p.tools["email"] = "me@gmail.com"
+            turns = p.run()
+        finally:
+            pilot.llm_act = saved_llm
+        self.assertEqual(turns, 4)
+        self.assertIn("Email tool (logged in as me@gmail.com)", seen[0][0])
+        self.assertIn("Email rules", seen[0][0])
+        self.assertIn("Invoice question", seen[1][1])      # listing result fed to the model
+        self.assertIn("send the invoice", seen[2][1])       # message body fed to the model
+        self.assertIn("saved the reply to Drafts", seen[3][1])
+        self.assertEqual(len(box._box.appended), 1)
+    def test_email_tool_unconfigured(self):
+        saved_llm = pilot.llm_act
+        replies = iter(['{"action":"email_list"}', '{"action":"done","message":"x"}'])
+        seen = []
+        pilot.llm_act = lambda cfg, system, user, png, json_mode=True: (
+            seen.append(user) or pilot.LLMResult(content=next(replies)))
+        try:
+            p = pilot.Pilot({"goal": "g", "mode": "autopilot", "delay": 0,
+                             "memory_file": os.path.join(tempfile.mkdtemp(), "m.txt")},
+                            dry_run=True, out=lambda m, **k: None)
+            p.page = FakePage()
+            p.run()
+        finally:
+            pilot.llm_act = saved_llm
+        self.assertIn("email tool is not configured", seen[1])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

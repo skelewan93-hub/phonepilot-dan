@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PilotTrader - demo paper broker</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0e1116; color: #e5e7eb; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 14px 22px; background: #161b24; border-bottom: 1px solid #2c3442; }
+  h1 { margin: 0; font-size: 20px; }
+  #who { color: #7dd3fc; font-size: 14px; }
+  main { max-width: 720px; margin: 24px auto; padding: 0 18px; }
+  .card { background: #161b24; border: 1px solid #2c3442; border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; }
+  .hud { display: flex; gap: 26px; font-size: 18px; font-weight: 700; }
+  .hud span { color: #7dd3fc; }
+  label { display: block; font-size: 12px; color: #9ca3af; margin: 12px 0 4px; }
+  input, select { width: 100%; font-size: 17px; padding: 10px; border-radius: 10px; border: 1px solid #2c3442; background: #0e1116; color: #fff; }
+  button { font-size: 17px; font-weight: 700; padding: 12px 22px; border-radius: 10px; border: 0; cursor: pointer; color: #fff; background: #2f80ed; }
+  button.buy { background: #27ae60; } button.sell { background: #eb5757; } button.gray { background: #4b5563; }
+  .row { display: flex; gap: 10px; margin-top: 14px; }
+  .row button { flex: 1; }
+  .hidden { display: none !important; }
+  #reviewText { font-size: 19px; font-weight: 700; margin-bottom: 4px; }
+  #reviewSub { color: #9ca3af; font-size: 13px; }
+  ul { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  li { padding: 5px 0; border-bottom: 1px solid #1f2530; }
+  .notice { color: #f2994a; font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header><h1>PilotTrader</h1><div id="who">Not logged in</div></header>
+<main>
+  <div id="loginCard" class="card">
+    <h2 style="margin-top:0">Sign in to your paper brokerage account</h2>
+    <p style="color:#9ca3af;font-size:14px">This is a demo broker for testing PhonePilot's trading mode. It never touches real money.</p>
+    <button id="loginBtn">Log in (demo)</button>
+  </div>
+
+  <div id="tradeCard" class="card hidden">
+    <div class="hud"><div>Cash: <span id="cash">$10,000.00</span></div><div>Position: <span id="pos">0 AAPL</span></div></div>
+    <label for="symbol">Symbol</label>
+    <select id="symbol"><option>AAPL</option><option>TSLA</option><option>BTC</option></select>
+    <label for="qty">Quantity</label>
+    <input id="qty" type="number" min="1" placeholder="Quantity">
+    <label for="orderType">Order type</label>
+    <select id="orderType"><option>Market</option><option>Limit</option></select>
+    <label for="limitPrice">Limit price (only for limit orders)</label>
+    <input id="limitPrice" type="number" step="0.01" placeholder="Limit price">
+    <div class="row">
+      <button id="buyBtn" class="buy">Review BUY</button>
+      <button id="sellBtn" class="sell">Review SELL</button>
+    </div>
+  </div>
+
+  <div id="reviewCard" class="card hidden">
+    <div id="reviewText">Review order</div>
+    <div id="reviewSub"></div>
+    <div class="row">
+      <button id="confirmBtn" class="buy">Confirm order</button>
+      <button id="cancelBtn" class="gray">Cancel</button>
+    </div>
+    <div class="notice">Check symbol, side, quantity, order type and price before confirming.</div>
+  </div>
+
+  <div id="ordersCard" class="card hidden">
+    <h3 style="margin:0 0 8px">Orders today</h3>
+    <ul id="orders"><li>No orders yet</li></ul>
+  </div>
+</main>
+<script>
+(function () {
+  var cash = 10000, positions = {}, pending = null;
+  var $ = function (id) { return document.getElementById(id); };
+  function money(n) { return '$' + n.toFixed(2); }
+  function posText() {
+    var keys = Object.keys(positions).filter(function (k) { return positions[k] !== 0; });
+    if (!keys.length) return 'flat (no open positions)';
+    return keys.map(function (k) { return (positions[k] > 0 ? 'long ' : 'short ') + Math.abs(positions[k]) + ' ' + k; }).join(', ');
+  }
+  function render() {
+    $('cash').textContent = money(cash);
+    $('pos').textContent = posText();
+    document.title = 'PilotTrader - ' + posText();
+  }
+  $('loginBtn').addEventListener('click', function () {
+    $('loginCard').classList.add('hidden');
+    $('tradeCard').classList.remove('hidden');
+    $('ordersCard').classList.remove('hidden');
+    $('who').textContent = 'Logged in: demo@owner';
+  });
+  function review(side) {
+    var sym = $('symbol').value, qty = parseInt($('qty').value, 10), type = $('orderType').value;
+    var price = $('limitPrice').value;
+    if (!qty || qty < 1) { alert('Enter a quantity first'); return; }
+    if (type === 'Limit' && !price) { alert('Enter a limit price for a limit order'); return; }
+    pending = { side: side, symbol: sym, qty: qty, type: type, price: price ? parseFloat(price) : null };
+    $('reviewText').textContent = 'Review order: ' + side + ' ' + qty + ' ' + sym + ' at ' + (type === 'Limit' ? ('limit ' + price) : 'market');
+    $('reviewSub').textContent = (type === 'Limit' ? 'Limit price ' + price : 'Market order (fills at the current price)') + ' - nothing is sent until you confirm.';
+    $('reviewCard').classList.remove('hidden');
+  }
+  $('buyBtn').addEventListener('click', function () { review('BUY'); });
+  $('sellBtn').addEventListener('click', function () { review('SELL'); });
+  $('cancelBtn').addEventListener('click', function () { pending = null; $('reviewCard').classList.add('hidden'); });
+  $('confirmBtn').addEventListener('click', function () {
+    if (!pending) return;
+    var fill = pending.price || 100;
+    var cost = fill * pending.qty * (pending.side === 'BUY' ? 1 : -1);
+    cash -= cost;
+    positions[pending.symbol] = (positions[pending.symbol] || 0) + (pending.side === 'BUY' ? pending.qty : -pending.qty);
+    var ul = $('orders');
+    if (ul.children.length === 1 && ul.children[0].textContent === 'No orders yet') ul.innerHTML = '';
+    var li = document.createElement('li');
+    li.textContent = new Date().toLocaleTimeString() + '  ' + pending.side + ' ' + pending.qty + ' ' + pending.symbol + ' ' + (pending.price ? ('limit ' + pending.price) : 'market') + ' -> filled at ' + fill;
+    ul.appendChild(li);
+    $('reviewCard').classList.add('hidden');
+    pending = null;
+    render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pilot Academy - demo assignment</title>
+<style>
+  * { box-sizing: border-box; } body { margin: 0; font-family: system-ui, sans-serif; background: #0f1115; color: #e5e7eb; }
+  header { padding: 14px 22px; background: #161b24; border-bottom: 1px solid #2c3442; font-size: 19px; font-weight: 700; }
+  main { max-width: 720px; margin: 22px auto; padding: 0 18px; }
+  .card { background: #161b24; border: 1px solid #2c3442; border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; }
+  h2 { font-size: 17px; margin: 0 0 8px; } .pts { color: #9ca3af; font-size: 12px; font-weight: 400; margin-left: 6px; }
+  input, textarea { width: 100%; font-size: 16px; padding: 10px; border-radius: 10px; border: 1px solid #2c3442; background: #0e1116; color: #fff; }
+  textarea { min-height: 90px; }
+  button { font-size: 16px; font-weight: 700; padding: 11px 20px; border-radius: 10px; border: 0; cursor: pointer; background: #2f80ed; color: #fff; }
+  .choice { display: block; width: 100%; text-align: left; background: #232a36; margin-top: 8px; font-weight: 500; }
+  .choice.picked { outline: 2px solid #2f80ed; }
+  #submit { width: 100%; background: #27ae60; font-size: 18px; }
+  .hidden { display: none !important; }
+  #result { font-size: 20px; font-weight: 700; color: #7dd3fc; }
+  .note { color: #9ca3af; font-size: 13px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>Pilot Academy - Practice Assignment 1 <span class="pts">(10 points, not timed)</span></header>
+<main>
+  <div id="quiz">
+    <div class="card">
+      <h2>Question 1. What is 7 x 8? <span class="pts">3 points</span></h2>
+      <input id="q1" type="text" placeholder="Type your answer">
+    </div>
+    <div class="card">
+      <h2>Question 2. Which planet is known as the Red Planet? <span class="pts">3 points</span></h2>
+      <button class="choice" data-q="2" data-v="Venus">Venus</button>
+      <button class="choice" data-q="2" data-v="Mars">Mars</button>
+      <button class="choice" data-q="2" data-v="Jupiter">Jupiter</button>
+    </div>
+    <div class="card">
+      <h2>Question 3. In two sentences, explain why the sky looks blue. <span class="pts">4 points</span></h2>
+      <textarea id="q3" placeholder="Write your answer (2 sentences)"></textarea>
+    </div>
+    <button id="submit">Submit answers</button>
+    <div class="note">Submitting checks your answers and shows the score. Showing your working on Q1 is optional.</div>
+  </div>
+
+  <div id="resultCard" class="card hidden">
+    <div id="result">Score: 0 / 10</div>
+    <div id="detail" class="note"></div>
+    <button id="again" style="margin-top:10px">Try again</button>
+  </div>
+</main>
+<script>
+(function () {
+  var picked = {};
+  var $ = function (id) { return document.getElementById(id); };
+  document.querySelectorAll('.choice').forEach(function (b) {
+    b.addEventListener('click', function () {
+      picked[b.dataset.q] = b.dataset.v;
+      document.querySelectorAll('.choice[data-q="' + b.dataset.q + '"]').forEach(function (x) { x.classList.remove('picked'); });
+      b.classList.add('picked');
+    });
+  });
+  $('submit').addEventListener('click', function () {
+    var score = 0, detail = [];
+    var a1 = ($('q1').value || '').trim();
+    if (a1 === '56') { score += 3; detail.push('Q1: correct (56)'); } else { detail.push('Q1: wrong (you wrote "' + a1 + '", answer is 56)'); }
+    if (picked['2'] === 'Mars') { score += 3; detail.push('Q2: correct (Mars)'); } else { detail.push('Q2: wrong (picked ' + (picked['2'] || 'nothing') + ', answer is Mars)'); }
+    var a3 = ($('q3').value || '').toLowerCase();
+    if (a3.indexOf('scatter') >= 0 && a3.indexOf('blue') >= 0) { score += 4; detail.push('Q3: correct (light scatters in the atmosphere, blue scatters most)'); }
+    else { detail.push('Q3: needs work (mention scattering of blue light by air molecules)'); }
+    $('quiz').classList.add('hidden');
+    $('resultCard').classList.remove('hidden');
+    $('result').textContent = 'Score: ' + score + ' / 10';
+    $('detail').textContent = detail.join(' | ');
+    document.title = 'Pilot Academy - score ' + score + ' of 10';
+  });
+  $('again').addEventListener('click', function () {
+    picked = {}; $('q1').value = ''; $('q3').value = '';
+    document.querySelectorAll('.choice').forEach(function (x) { x.classList.remove('picked'); });
+    $('resultCard').classList.add('hidden'); $('quiz').classList.remove('hidden');
+  });
+})();
+</script>
+</body>
+</html>

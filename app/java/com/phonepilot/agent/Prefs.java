@@ -29,13 +29,20 @@ public final class Prefs {
           + "never uninstall apps. Finish on the storage overview and report how much space was freed.";
 
     private static final int TASK_GAME = 0, TASK_PHONE = 1, TASK_CARE = 2;
+    public static final String DEF_GOAL_TRADE =
+            "Trade my broker account on my behalf. Follow exactly the instrument, side, size and price written in this goal; "
+          + "if something is missing, do not trade and tell me. Use limit orders unless I say market. "
+          + "Never transfer money, never use margin, options or leverage, never touch login or bank details. "
+          + "Report every order you place.";
 
     public Prefs(Context ctx) {
         sp = ctx.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
 
     public static String defaultGoal(int task) {
-        return task == TASK_CARE ? DEF_GOAL_CARE : task == TASK_PHONE ? DEF_GOAL_PHONE : DEF_GOAL_GAME;
+        return task == TASK_CARE ? DEF_GOAL_CARE
+                : task == TASK_PHONE ? DEF_GOAL_PHONE
+                : task == PromptBuilder.TASK_TRADE ? DEF_GOAL_TRADE : DEF_GOAL_GAME;
     }
 
     public String baseUrl() { return sp.getString("base_url", DEF_BASE); }

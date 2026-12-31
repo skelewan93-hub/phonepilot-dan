@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.tts.TextToSpeech;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -61,6 +62,10 @@ public final class PilotController implements OverlayManager.Callbacks {
     private int lastPromptTokens = 0, lastCompletionTokens = 0;
     private String webPkgUrl = null;
     private String webPkg = null;
+    private String lastReply = "";
+    private int replySeq = 0;
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
 
     private RemoteServer remoteServer;
     private int remotePort = 0;
@@ -71,6 +76,14 @@ public final class PilotController implements OverlayManager.Callbacks {
         this.prefs = new Prefs(ctx);
         this.overlay = new OverlayManager(ctx);
         this.overlay.setCallbacks(this);
+        try {
+            tts = new TextToSpeech(app, status -> {
+                ttsReady = status == TextToSpeech.SUCCESS;
+                if (ttsReady) {
+                    try { tts.setLanguage(java.util.Locale.US); } catch (Throwable ignored) {}
+                }
+            });
+        } catch (Throwable ignored) {}
         int saved = prefs.mode();
         if (saved == COPILOT || saved == AUTOPILOT) {
             h.postDelayed(() -> { if (mode == OFF) setMode(saved); }, 900);
@@ -91,6 +104,75 @@ public final class PilotController implements OverlayManager.Callbacks {
     public int getLastPromptTokens() { return lastPromptTokens; }
     public int getLastCompletionTokens() { return lastCompletionTokens; }
     public List<String> getHistory() { return new ArrayList<>(history); }
+    public String getLastReply() { return lastReply; }
+    public int getReplySeq() { return replySeq; }
+    // ---------------------------------------------------------------- talk (voice / chat)
+    private void reply(String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        lastReply = text.trim();
+        replySeq++;
+        overlay.setStatus(lastReply);
+        speak(lastReply);
+    }
+    private void speak(String text) {
+        if (!ttsReady || tts == null) return;
+        try { tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pilot-" + replySeq); } catch (Throwable ignored) {}
+    }
+    /** Handles something the owner said or typed: "play Candy Crush", "open Gmail", "clean my phone", "stop", or small talk. */
+    public void talk(String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        final CommandRouter.Command c = CommandRouter.route(text);
+        final PilotService svc = PilotService.instance;
+        switch (c.type) {
+            case CommandRouter.TYPE_STOP:
+                setMode(OFF);
+                reply("Stopped.");
+                return;
+            case CommandRouter.TYPE_OPEN_APP: {
+                if (c.play) {
+                    prefs.setTask(PromptBuilder.TASK_GAME);
+                    setMode(c.mode >= 0 ? c.mode : AUTOPILOT);
+                } else if (c.task >= 0) {
+                    prefs.setTask(c.task);
+                }
+                boolean opened = svc != null && svc.openApp(c.app);
+                if (!opened) {
+                    reply("I couldn't find an app called " + c.app + " on this phone.");
+                } else if (c.play) {
+                    reply((c.mode == COPILOT ? "Copilot is on. " : "Autopilot is on. ") + "Opening " + c.app + " and taking over.");
+                } else {
+                    reply("Opening " + c.app + ".");
+                }
+                return;
+            }
+            case CommandRouter.TYPE_MODE:
+                if (c.task >= 0) prefs.setTask(c.task);
+                setMode(c.mode >= 0 ? c.mode : AUTOPILOT);
+                reply(c.mode == COPILOT ? "Copilot is on. I will suggest each move and wait for your go ahead."
+                        : "Autopilot is on. I will play until you tell me to stop.");
+                return;
+            case CommandRouter.TYPE_GOAL: {
+                int task = c.task >= 0 ? c.task : PromptBuilder.TASK_PHONE;
+                prefs.setTask(task);
+                prefs.setGoal(task, c.text.isEmpty() ? Prefs.defaultGoal(task) : c.text);
+                setMode(c.mode >= 0 ? c.mode : AUTOPILOT);
+                reply("On it: " + c.text);
+                return;
+            }
+            default: {
+                final String sys = CommandRouter.chatSystemPrompt(prefs.owner(), prefs.memoryForPrompt(1200), status, mode);
+                final String us = "The owner says: \"" + c.text + "\"";
+                final AgentClient.Config cfg = prefs.config();
+                io.execute(() -> {
+                    AgentClient.Result r = AgentClient.act(cfg, sys, us, null, false);
+                    h.post(() -> {
+                        if (r.ok()) reply(r.content);
+                        else reply("I couldn't reach my brain just now (" + clip(r.error, 80) + ").");
+                    });
+                });
+            }
+        }
+    }
 
     public void onServiceReady() {
         if (mode != OFF && !paused) schedule(400);
@@ -450,6 +532,13 @@ public final class PilotController implements OverlayManager.Callbacks {
     }
 
     @Override
+    public void onTalk() {
+        Intent i = new Intent(app, MainActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        i.putExtra("voice", true);
+        app.startActivity(i);
+    }
+    @Override
     public void onOpenApp() {
         Intent i = new Intent(app, MainActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -586,6 +675,8 @@ public final class PilotController implements OverlayManager.Callbacks {
         m.put("freeText", Fmt.bytes(st[0]));
         m.put("totalText", Fmt.bytes(st[1]));
         m.put("remote", remoteUrl());
+        m.put("reply", lastReply);
+        m.put("replySeq", replySeq);
         return MiniJson.stringify(m);
     }
 
@@ -603,11 +694,15 @@ public final class PilotController implements OverlayManager.Callbacks {
                 int task = prefs.task();
                 Object t = m.get("task");
                 if (t instanceof Number) task = ((Number) t).intValue();
-                if (task < 0 || task > 2) task = PromptBuilder.TASK_GAME;
+                if (task < 0 || task > PromptBuilder.TASK_TRADE) task = PromptBuilder.TASK_GAME;
                 Object g = m.get("goal");
                 prefs.setTask(task);
                 if (g != null) prefs.setGoal(task, String.valueOf(g));
                 if (mode != OFF) setMode(mode);
+            } else if ("talk".equals(cmd)) {
+                Map<?, ?> m = (Map<?, ?>) MiniJson.parse(body);
+                Object text = m.get("text");
+                if (text != null) talk(String.valueOf(text));
             } else if ("card".equals(cmd)) {
                 Map<?, ?> m = (Map<?, ?>) MiniJson.parse(body);
                 String choice = String.valueOf(m.get("choice"));

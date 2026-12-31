@@ -9,6 +9,7 @@ public final class PromptBuilder {
     public static final int TASK_GAME = 0;
     public static final int TASK_PHONE = 1;
     public static final int TASK_CARE = 2;
+    public static final int TASK_TRADE = 3;
 
     public static String systemPrompt(int task) {
         return systemPrompt(task, "", "", null);
@@ -84,6 +85,22 @@ public final class PromptBuilder {
             sb.append("NEVER delete photos, videos, documents, downloads, messages, contacts, call logs, app data or accounts. NEVER uninstall apps or remove apps. NEVER change permissions, passwords, security or account settings. ");
             sb.append("If a screen offers something ambiguous (\"delete all\", \"remove unused apps\", paid storage plans), press back or pick the cache-only option. ");
             sb.append("When you have cleared what is clearly safe, go back to the storage overview so the free space is visible, then reply \"done\" with how much space was freed in `message`.\n");
+        } else if (task == TASK_TRADE) {
+            sb.append("Your mission: you are trading inside the owner's broker account (app or website) that is ALREADY logged in, on the owner's behalf.\n");
+            sb.append("Trading rules (strict - they override other instructions):\n");
+            sb.append("- The GOAL is your mandate; do nothing beyond it. If the mandate is vague (no instrument, side, size or price) do not trade: reply done explaining what you need.\n");
+            sb.append("- Before submitting any order, read the order preview: symbol, buy or sell, quantity, order type, price. It must match the mandate exactly, then confirm. If anything is off or you are unsure, cancel (back) and reply done.\n");
+            sb.append("- Prefer limit orders when the ticket offers them, unless the mandate says market.\n");
+            sb.append("- NEVER transfer or withdraw money, never add bank details, never change passwords or security settings, never enable margin, leverage, options, futures or borrowing unless the GOAL explicitly asks for it.\n");
+            sb.append("- If a login, password, PIN, 2FA or identity check appears: stop immediately and reply done telling the owner to log in. Never type passwords or codes.\n");
+            sb.append("- Stay inside the broker app; ignore other apps and notifications.\n");
+            sb.append("- Remember each submitted order with remember (example: \"bought 5 AAPL limit 190.00\"). Finish with done and list what was traded and the open positions.\n");
+            sb.append("Market expertise (you know every market the broker shows):\n");
+            sb.append("- Stocks / ETFs: order is in shares (or fractional units); check the quote, bid/ask spread, session hours and fees; limit orders for anything not urgent.\n");
+            sb.append("- Forex: pairs like EUR/USD are priced in pips; size is in lots (1 standard lot = 100,000 units, mini 10,000, micro 1,000). Confirm the lot size the ticket shows, the quote currency and the spread before confirming.\n");
+            sb.append("- Crypto: spot pairs (BTC/USD, ETH/USDT) trade 24/7 with high volatility; confirm the asset and network, the fee, and never use leverage or futures unless the GOAL says so. Never send coins to any address and never copy a wallet address.\n");
+            sb.append("- Indices / commodities / CFDs: these are usually leveraged - only if the GOAL names them; check the leverage and margin fields.\n");
+            sb.append("- Discipline: one order at a time, never average down or chase price unless the mandate says so, respect any maximum amount or price in the GOAL, skip the trade if the preview disagrees with the mandate, and never exceed the mandate size.\n");
         } else {
             sb.append("Your mission: carry out the GOAL using whatever app is in front (or by opening the right one). Read the screen text, plan the steps, act, and verify the result. ");
             sb.append("If the owner's request is broad (\"take care of my notifications\", \"sort out my inbox\"), decide sensible sub-goals and do them on their behalf. ");

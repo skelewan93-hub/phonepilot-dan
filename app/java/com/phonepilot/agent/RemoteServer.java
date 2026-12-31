@@ -136,6 +136,7 @@ public final class RemoteServer {
             case "/api/mode":
             case "/api/goal":
             case "/api/card":
+            case "/api/talk":
                 if (!method.equals("POST")) { respond(out, 405, "application/json", "{\"error\":\"use POST\"}"); return; }
                 bridge.command(path.substring(5), body);
                 respond(out, 200, "application/json", "{\"ok\":true}");

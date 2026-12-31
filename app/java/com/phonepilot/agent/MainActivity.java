@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.speech.RecognizerIntent;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -39,10 +40,14 @@ public class MainActivity extends Activity {
     private static final String[] TASK_NAMES = {
             "Play the game I open",
             "Phone assistant - my goal in any app",
-            "Phone care - clean & free space"
+            "Phone care - clean & free space",
+            "Trade - my broker account (copilot / autopilot)"
     };
 
     private Prefs prefs;
+    private static final int REQ_VOICE = 41;
+    private EditText etTalk;
+    private TextView tvReply;
     private EditText etBase, etModel, etKey, etEffort, etGoal, etWebUrl, etOwner, etGames, etBlocked, etMaxSteps, etDelay;
     private CheckBox cbDots, cbRemote;
     private TextView tvPerms, tvStatus, tvHistory, tvStorage, tvRemote, tvMemory;
@@ -76,6 +81,10 @@ public class MainActivity extends Activity {
         etWebUrl = findViewById(R.id.etWebUrl);
         etOwner = findViewById(R.id.etOwner);
         tvMemory = findViewById(R.id.tvMemory);
+        etTalk = findViewById(R.id.etTalk);
+        tvReply = findViewById(R.id.tvReply);
+        findViewById(R.id.btnTalk).setOnClickListener(v -> sendTalk(text(etTalk)));
+        findViewById(R.id.btnVoice).setOnClickListener(v -> startVoice());
         etGames = findViewById(R.id.etGames);
         etBlocked = findViewById(R.id.etBlocked);
         etMaxSteps = findViewById(R.id.etMaxSteps);
@@ -163,6 +172,40 @@ public class MainActivity extends Activity {
         });
     }
 
+    // ---------------------------------------------------------------- talk (voice + chat)
+    private void sendTalk(String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        etTalk.setText("");
+        PilotController.get(this).talk(text.trim());
+    }
+    private void startVoice() {
+        try {
+            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault().toLanguageTag());
+            i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to PhonePilot...");
+            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            startActivityForResult(i, REQ_VOICE);
+        } catch (Exception e) {
+            Toast.makeText(this, "No speech recogniser on this phone - type instead", Toast.LENGTH_LONG).show();
+        }
+    }
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_VOICE && resultCode == RESULT_OK && data != null) {
+            java.util.ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (results != null && !results.isEmpty()) {
+                etTalk.setText(results.get(0));
+                sendTalk(results.get(0));
+            }
+        }
+    }
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+    }
     private void load() {
         etBase.setText(prefs.baseUrl());
         etModel.setText(prefs.model());
@@ -176,7 +219,7 @@ public class MainActivity extends Activity {
         etDelay.setText(String.valueOf(prefs.delayMs()));
         cbDots.setChecked(prefs.showDots());
 
-        currentTask = Math.max(0, Math.min(2, prefs.task()));
+        currentTask = Math.max(0, Math.min(3, prefs.task()));
         spTask.setSelection(currentTask);
         taskReady = true;
         etGoal.setText(prefs.goal(currentTask));
@@ -243,6 +286,11 @@ public class MainActivity extends Activity {
         super.onResume();
         PilotController c = PilotController.get(this);
         if (prefs.remoteEnabled() && c.remoteUrl() == null) c.startRemote();
+        Intent intent = getIntent();
+        if (intent != null && intent.getBooleanExtra("voice", false)) {
+            intent.removeExtra("voice");
+            h.postDelayed(this::startVoice, 250);
+        }
         h.post(refresh);
     }
 
@@ -284,6 +332,8 @@ public class MainActivity extends Activity {
 
         String mem = prefs.memory().trim();
         tvMemory.setText(mem.isEmpty() ? "(empty - the agent will learn as it works)" : mem);
+        String rep = c.getLastReply();
+        tvReply.setText(rep.isEmpty() ? "PhonePilot: (tap Speak or type a command)" : "PhonePilot: " + rep);
         List<String> hist = c.getHistory();
         if (hist.isEmpty()) {
             tvHistory.setText("No actions yet.");

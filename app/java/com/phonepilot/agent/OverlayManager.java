@@ -19,6 +19,7 @@ public final class OverlayManager {
     public interface Callbacks {
         void onPickMode(int mode);
         void onOpenApp();
+        void onTalk();
         void onCardPrimary();
         void onCardSecondary();
     }
@@ -206,8 +207,12 @@ public final class OverlayManager {
 
         LinearLayout row2 = new LinearLayout(ctx);
         row2.setOrientation(LinearLayout.HORIZONTAL);
-        TextView open = panelButton("Goal & settings", () -> { if (cb != null) cb.onOpenApp(); });
+        TextView talk = panelButton("Talk", () -> { if (cb != null) cb.onTalk(); });
+        TextView open = panelButton("Settings", () -> { if (cb != null) cb.onOpenApp(); });
         TextView hide = panelButton("Hide", () -> setPanelOpen(false));
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.setMargins(dp(3), dp(6), dp(3), 0);
+        row2.addView(talk, lp1);
         LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         lp2.setMargins(dp(3), dp(6), dp(3), 0);
         row2.addView(open, lp2);
