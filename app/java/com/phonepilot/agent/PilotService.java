@@ -28,6 +28,8 @@ import java.util.LinkedHashSet;
  */
 public class PilotService extends AccessibilityService {
     public static volatile PilotService instance;
+    /** Package of the app opened by the last openApp() call (used to know the game the owner asked for). */
+    public volatile String lastOpenedPackage;
 
     private volatile String lastPackage;
 
@@ -229,6 +231,7 @@ public class PilotService extends AccessibilityService {
             android.content.Intent launch = getPackageManager().getLaunchIntentForPackage(raw);
             if (launch != null) {
                 launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                lastOpenedPackage = raw;
                 startActivity(launch);
                 return true;
             }
@@ -247,6 +250,7 @@ public class PilotService extends AccessibilityService {
             launch = getPackageManager().getLaunchIntentForPackage(bestPkg);
             if (launch == null) return false;
             launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            lastOpenedPackage = bestPkg;
             startActivity(launch);
             return true;
         } catch (Throwable t) {

@@ -62,6 +62,8 @@ public final class PilotController implements OverlayManager.Callbacks {
     private int lastPromptTokens = 0, lastCompletionTokens = 0;
     private String webPkgUrl = null;
     private String webPkg = null;
+    /** App the owner asked to play by voice/chat ("play <game>") - always allowed in the game task. */
+    private String playTargetPkg = null;
     private String lastReply = "";
     private int replySeq = 0;
     private TextToSpeech tts;
@@ -128,17 +130,27 @@ public final class PilotController implements OverlayManager.Callbacks {
         final PilotService svc = PilotService.instance;
         switch (c.type) {
             case CommandRouter.TYPE_STOP:
+                playTargetPkg = null;
                 setMode(OFF);
                 reply("Stopped.");
                 return;
             case CommandRouter.TYPE_OPEN_APP: {
+                if (svc == null) {
+                    reply("Enable the Accessibility service in PhonePilot first, then ask me again.");
+                    return;
+                }
                 if (c.play) {
                     prefs.setTask(PromptBuilder.TASK_GAME);
                     setMode(c.mode >= 0 ? c.mode : AUTOPILOT);
+                    if (mode == OFF) {
+                        reply("I need the 'display over other apps' permission first - open PhonePilot and grant it.");
+                        return;
+                    }
                 } else if (c.task >= 0) {
                     prefs.setTask(c.task);
                 }
-                boolean opened = svc != null && svc.openApp(c.app);
+                boolean opened = svc.openApp(c.app);
+                if (opened && c.play) playTargetPkg = svc.lastOpenedPackage;
                 if (!opened) {
                     reply("I couldn't find an app called " + c.app + " on this phone.");
                 } else if (c.play) {
@@ -151,6 +163,10 @@ public final class PilotController implements OverlayManager.Callbacks {
             case CommandRouter.TYPE_MODE:
                 if (c.task >= 0) prefs.setTask(c.task);
                 setMode(c.mode >= 0 ? c.mode : AUTOPILOT);
+                if (mode == OFF) {
+                    reply("I need the 'display over other apps' and Accessibility permissions first - open PhonePilot.");
+                    return;
+                }
                 reply(c.mode == COPILOT ? "Copilot is on. I will suggest each move and wait for your go ahead."
                         : "Autopilot is on. I will play until you tell me to stop.");
                 return;
@@ -288,7 +304,8 @@ public final class PilotController implements OverlayManager.Callbacks {
         boolean blocked = prefs.isBlocked(pkg)
                 && !(task == PromptBuilder.TASK_CARE && Prefs.SETTINGS_PKG.equals(pkg));
         boolean isGame = svc.isGame(pkg) || prefs.isExtraGame(pkg)
-                || (task == PromptBuilder.TASK_GAME && isWebGameBrowser(pkg));
+                || (task == PromptBuilder.TASK_GAME && isWebGameBrowser(pkg))
+                || (task == PromptBuilder.TASK_GAME && pkg.equals(playTargetPkg));
         boolean allowed = !blocked && (task != PromptBuilder.TASK_GAME || isGame);
         if (!allowed) {
             if (activePkg != null) resetSession();
